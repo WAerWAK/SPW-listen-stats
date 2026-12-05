@@ -9,10 +9,10 @@
 
 | 项 | 值 |
 |---|---|
-| 宿主 | SPW 1.19.3（Steam 版；1.19.0 / 1.19.1 的结论一并保留） |
+| 宿主 | SPW **1.20.0**（Steam 版；1.19.0 / 1.19.1 / 1.19.3 的结论一并保留） |
 | 编译桩 | 宿主 fat jar（`app/ffmpeg-x64.dll`）作 `compileOnly`，API 面与运行时一致 |
-| 工具链 | Kotlin 2.4.21 + Compose Multiplatform 插件 |
-| 最后更新 | 2026-11-08（插件 1.5.0） |
+| 工具链 | Kotlin 2.4.21 + Compose Multiplatform 插件（1.20 宿主自带 Compose 1.13.0） |
+| 最后更新 | 2026-12-06（插件 1.5.3） |
 
 ## 1. 验证方式
 
@@ -242,8 +242,12 @@ Kotlin 2.4.21 + Compose 插件 in-process 编译时，`firstOrNull { }` / `map {
 
 ## 7. 宿主内部能力（非官方 API，已做结构校验）
 
-> 这些不在 Workshop 官方 API 里，但 1.19.3 实测可用。使用前必须校验结构、校验失败就放弃，
+> 这些不在 Workshop 官方 API 里（部分除外），但宿主实测可用。使用前必须校验结构、校验失败就放弃，
 > 宿主升级后由 `verifyHostApi` / 回归测试尽早发现。
+
+> **1.20.0 复核（1.5.3）**：现有代码在 1.20 jar 上 `build` 与 `verifyHostApi` 均通过；
+> §2/§3 的 Compose 可用/被裁清单以 1.19.3 实测为准，本版**未逐项重测**（新增代码未引入新的 Compose API），
+> 如遇可疑行为按 §1 的方式重新验证。
 
 | 能力 | 入口 | 用途 | 校验方式 |
 |---|---|---|---|
@@ -251,6 +255,7 @@ Kotlin 2.4.21 + Compose 插件 in-process 编译时，`firstOrNull { }` / `map {
 | 单曲播放 | `PiscesMediaItem(String×6)` → `PlaybackController.addToPlay/prepare/play` | 排行榜双击播放 | Metadata data2 字段顺序 = id/title/artist/album/albumArtist/path；构造器/方法签名校验；文件存在、id 一致、主线程执行 |
 | 配置变更监听 | `ConfigManager.addConfigChangeListener(String, Consumer<ConfigHelper>)` | 配置页开关保存后立即生效（配合 600 ms 轮询兜底） | 注册/注销都在 try 里；不支持时只靠轮询 |
 | 打开插件配置页 | `ScreenRoute$ModConfigContent(String pluginId)` + `Navigator.navigate(route)` | 面板信息页「插件配置」直达宿主管置页 | 构造后立刻校验 `getPluginId()`；要有 Navigator 实例（导航 hook 捕获） |
+| 播放状态（1.20 起，官方 API） | `WorkshopApi.Playback.isPlaying()` | 需要主动查询时不再反射宿主内部字段 | 官方接口，无需结构校验 |
 
 - 单曲播放必须按 `addToPlay → prepare → play` 三步：只 addToPlay 会更新队列但不出声。
 - 曲目查询用官方 `WorkshopApi.library.getTrackById(id)`（CompletionStage，10 秒超时）。

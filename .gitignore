@@ -9,5 +9,10 @@ gradle.properties
 *.spmod
 *.zip
 *.log
+
+# 本机 AI 协作用说明与临时工作区，不随仓库分发
+AGENTS.md
+_scratch/
+
 .DS_Store
 Thumbs.db

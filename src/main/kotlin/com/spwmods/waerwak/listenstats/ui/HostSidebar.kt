@@ -36,6 +36,12 @@ object HostSidebarDiscovery {
     private const val COMPOSITION_LOCAL = "androidx/compose/runtime/CompositionLocalKt"
     private const val FUNCTION4_ARGS = 4
 
+    /** 1.19：CompositionLocalProvider 传单个值 */
+    private const val PROVIDED_VALUE = "androidx.compose.runtime.ProvidedValue"
+
+    /** 1.20 起（Compose 1.13）：改为 vararg（数组）形态 */
+    private const val PROVIDED_VALUE_ARRAY = "androidx.compose.runtime.ProvidedValue[]"
+
     fun discover(index: HostBytecodeIndex): HostSidebarTargets? {
         return try {
             discoverOrThrow(index)
@@ -208,7 +214,8 @@ object HostSidebarDiscovery {
                 if (call.name != "CompositionLocalProvider") continue
                 val p = call.parameterTypes()
                 if (p.size != 4) continue
-                if (p[0] != "androidx.compose.runtime.ProvidedValue") continue
+                // 1.19 传单个 ProvidedValue，1.20 起传 ProvidedValue[]（vararg），两种都要认
+                if (p[0] != PROVIDED_VALUE && p[0] != PROVIDED_VALUE_ARRAY) continue
                 if (p[1] != "kotlin.jvm.functions.Function2") continue
                 if (p[2] != "androidx.compose.runtime.Composer" || p[3] != "int") continue
                 if (found != null) return null

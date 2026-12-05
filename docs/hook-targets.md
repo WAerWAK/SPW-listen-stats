@@ -5,7 +5,7 @@
 
 - 代码：`"ui/discovery/"` 下的 `"HostBytecodeIndex"` / `"HostUiDiscovery"` / `"HostTargetResolver"`；版本表在 `"ui/HostUiTargets.kt"`；句柄所有权在 `"ui/HookHandles.kt"`
 - 依赖：宿主自带的 `net.bytebuddy.jar.asm`（不打包、不需要新增依赖）
-- 缓存：数据目录 `"host-targets.txt"`，key = 宿主 jar 绝对路径 + SHA-256 + 插件版本，`format=4`
+- 缓存：数据目录 `"host-targets.txt"`，key = 宿主 jar 绝对路径 + SHA-256 + 插件版本，`format=5`
 - 诊断：数据目录 `hook-diag.txt`，每次注入写 `resolve source=scan|cache|table`、`install ok handles=N …warnings=N via=… ms=…`
 
 ## 0. 句柄所有权与可选组（1.5.1.1 起）
@@ -21,8 +21,9 @@
   避免下次启动命中一份不完整目标。
 - **会话代号**（`ui/HostInstallSession.kt`）：每次启用分配一个代号，`stop()` 递增；
   扫描前后与注册前各校验一次，停用后迟到的扫描结果不会把 hook 装进去。
-- **注册与释放都在宿主界面线程（AWT EDT）**：扫描仍在后台线程；安装等待 EDT 最多 5 s，
+- **注册与释放都在宿主界面线程（AWT EDT）**：扫描仍在后台线程；安装等待 EDT 最多 20 s，
   超时写 `edt-timeout` 并放弃本次注册（不影响听歌记录）。停用不等待 EDT。
+  1.5.2 及以前是 5 s：SPW 1.20 首次扫描约 6~7 s，宿主启动阶段 EDT 常忙，5 s 会让整轮接入作废。
 - **缓存命中先做反射预检**（标题栏 caption 方法 + 内层材质方法）：预检失败写
   `cache-preflight-failed` 并丢弃缓存全扫一次（只重试一次）。
 
@@ -45,12 +46,18 @@
   3. `routeGetter`：routeRow 里对 route 参数的零参 getter（判断 MusicLibrary）；
   4. `accessor`：routeRow 同类的公开静态包装（没有就直接用 routeRow）；
   5. `lazyCaller`：调用 accessor 的 `Function4.invoke`（4 个 Object 参数、返回 Object）；
-  6. `style`：routeRow 同类里 `CompositionLocalProvider(ProvidedValue, Function2, Composer, int)` 的唯一调用点。
+  6. `style`：routeRow 同类里 `CompositionLocalProvider` 的唯一调用点；首参 1.19 是 `ProvidedValue`，
+     1.20（Compose 1.13）是 `ProvidedValue[]`（vararg），两种都接受；注册时的业务参数用
+     `HostMethod.jvmParameterNames()`（数组是 `[Landroidx/compose/runtime/ProvidedValue;`，
+     不是 Java 写法 `…ProvidedValue[]`，后者会被宿主解析器拒绝）。
+  7. 替换 Provider 时**始终用数组形态、始终提供 N+1 个值**（最后一项是 `LocalUnmaskedSidebarStyle provides original`）：
+     面板开关只改数组里的值，不改 Provider 个数；否则宿主侧栏子组合的结构会变，导致点击其它栏目却回到之前页面。
 - 注册（`ui/SidebarEntry.kt`）：`afterComposable` priority **25**（不被外层 replace 影响），
   只对 `ScreenRoute$MusicLibrary` 绘制；行本体直接反射调用宿主原生 11 参行，传入
   `("统计", active, null, false, modifier, null, null, icon, composer, 0, 108)`。
 - 选中态抑制：统计页打开时在宿主唯一 Provider 调用点提供"未选中副本"的 `SidebarItemStyle`
   （反射 10 参构造器），统计行内用 `LocalUnmaskedSidebarStyle` 恢复原样式；构造失败就只保留入口（可能双高亮）。
+  Provider 固定为数组形态、固定 N+1 个值（见 §0.2 第 6/7 条）。
 - 入口互斥：`EntrySwitches.showSidebar`（可用且开启）优先，标题栏按钮自动让位；
   两者都不可用时只能从配置页/浮钮打开。开关项 `showSidebarEntry` 默认关。
 
@@ -62,13 +69,40 @@
 | --- | --- | --- |
 | 面板调用点 `pageCaller` | 调用了 `AppNavigationKt.AppNavigation(Composer, I)V` 的**外部类** | 外部调用类唯一，且该类内该调用点计数 = 1 |
 | 标题栏行 `titlebarCaller` | 调用"标题栏零参 composable"的类 | 唯一 |
-| 标题栏模板 `debugCaption` | 该行里**排在标题栏零参 composable 前一个**的零参 composable | 唯一，且其调用类 == 标题栏行 |
+| 标题栏模板 `debugCaption` | 该行里 **Compose trace 名以 `com.xuncorp.voxzen.ui.main.titlebar.DebugCaptionButton (` 开头**的零参 composable | 唯一，且其调用类 == 标题栏行 |
+| （回退）无 trace 的老宿主 | 旧“排在标题栏 caption 调用者前一个”的零参 composable，但必须跳过 trace 为 `CastCaptionButton` 的候选 | 唯一 |
 | caption 控件 `captionClass` | 值类型 10 参静态 composable（内部转调 9 参重载），签名含 `Function0;String;Modifier;Z;String;F;Function3;Composer;II` | 唯一 |
 | 材质 Layer（B2） | 面板调用类里 `(Modifier,Z,Function3,Composer,II)V` 的调用，且方法体内自调同描述符 + 调 `DrawModifierKt` | 唯一 |
 
 > 任何一步不唯一 → `"…：期望唯一匹配，实际 N"` → 本次不注入 UI，日志与信息页显示原因。
 
-## 2. 当前目标（SPW 1.19.3，实测）
+## 2. 当前目标
+
+### 2.1 SPW 1.20.0（Steam，实测；插件 1.5.3）
+
+| 用途 | 值 |
+| --- | --- |
+| 面板调用点 (inClass) | `androidx.compose.ui.Ƽ`（`\u01bc`） |
+| 标题栏行 (inClass) | `androidx.compose.ui.ʅ`（`\u0285`） |
+| 标题栏模板 (className) | `androidx.compose.ui.ठ`（`\u0920`），方法名 `Ϳ`（`\u037f`），trace = `…titlebar.DebugCaptionButton` |
+| caption 控件 | `com.xuncorp.voxzen.ui.component.ԩ`（`\u0529`），10 参 `Ϳ`（与 1.19.3 相同） |
+| 内层材质点 | `SharedTransitionLayout @ AppNavigationKt`（与 1.19.3 相同） |
+| 侧栏入口 | 结构发现给出（`sidebar.entry/row/getter`），`sidebar.style` = `CompositionLocalKt.CompositionLocalProvider`（首参 `ProvidedValue[]`） |
+| 材质 Layer | `com.moriafly.salt.ui.LayerKt.Layer`（1.20 换成 SaltUI 的 Layer；本插件默认不使用） |
+| 导航 hook | `Navigator` / `navigate` / `replace` / `forward` / `back` 未变 |
+
+**1.20 的坑**：标题栏行里 Quick（快速设置）前一个已变成 **CastCaptionButton**（投屏），
+它只在投屏可用时才组合。旧判据会命中它：`install ok titlebar=true`，但按钮永不出来。
+所以改为按 Compose `traceEventStart` 的 trace 名确认 DebugCaptionButton；`probeHookTargets` 会打印 `debugTrace` 并在命中 Cast 时 FAIL。
+
+`hook-diag.txt` 成功样本（1.20）：
+
+    resolve  source=scan  session=1  page=androidx.compose.ui.Ƽ  titlebar=androidx.compose.ui.ʅ  caption=…  classes=78591 …
+    material  inner  androidx/compose/animation/SharedTransitionScopeKt#SharedTransitionLayout @ com/xuncorp/voxzen/ui/navigation/AppNavigationKt
+    install  ok session=1 handles=5 layer=false material=true nav=true titlebar=true titlebarErr=- sidebar=ok warnings=0 via=scan ms=…
+    sidebar  row route=androidx.compose.ui.ʭ$Ԫ getter=com.xuncorp.voxzen.ui.navigation.ScreenRoute$MusicLibrary match=true
+
+### 2.2 SPW 1.19.3（历史）
 
 | 用途 | 值 |
 | --- | --- |
@@ -127,8 +161,8 @@ Kotlin 编译器看不到 `androidx.compose.runtime` 的顶层函数；由 `tool
 
 ## 4. 宿主升级后的流程（5 步）
 
-1. **离线验证**：`gradle runDataTests`。其中「宿主界面结构化发现与 1.19.3 目标一致」会在新宿主 jar 上
-   跑一遍发现，并断言与本文件 §2 的值一致；不一致会直接 FAIL 并打印实际值。
+1. **离线验证**：`gradle runDataTests`。其中「宿主界面结构化发现与 1.20.0 目标一致」会在新宿主 jar 上
+   跑一遍发现，断言与 §2.1 一致、并断言标题栏插入点的 trace 是 `DebugCaptionButton`（不是投屏按钮）；不一致会 FAIL 并打印实际值。
 2. **部署前门禁**：`gradle probeHookTargets`（默认扫 `build/host/spw-host.jar`）；换 jar 时用
    `-PspwProbeJar="<宿主jar>" -PspwProbeVersion=1.19.3` 直接与版本表对比。
    它不启动 SPW、不注册 hook，只用 `HostUiDiscovery` 扫一遍并打印五元组；发现不唯一或与版本表
@@ -172,6 +206,8 @@ Kotlin 编译器看不到 `androidx.compose.runtime` 的顶层函数；由 `tool
 
 - **inClass 内必须唯一**：标题栏主类里 caption button 有同名多调用，右侧按钮组里图标按钮也是；
   只有 DebugCaptionButton 模板在标题栏行里唯一，所以标题栏入口挂它。
+- **相邻位置不可靠**：1.20 把条件渲染的 CastCaptionButton 放到 Quick 前，按“前一个”定位会命中它；
+  定位必须带身份校验（Compose trace），不能只看相邻顺序。
 - **ComposableSingletons 类里的插入可能不渲染**：某些缓存 lambda 内 afterComposable 注册成功但内容不进组合。
 - `appendContent` 只能包装**非 composable** 的 `Function1` DSL 参数，标题栏几层都是 composable lambda，用不了。
 - **多插件共存**：我们把面板包在宿主 Layer 外层（B2），尽量不与其他插件抢 `AppNavigation` 的替换点；

@@ -7,8 +7,8 @@ plugins {
 }
 
 group = "com.spwmods.waerwak.listenstats"
-// 1.5.2：发布版（句柄/可选组/会话代数、配置分组与三开关、侧栏入口、面板直达、诊断报告、榜单日期范围）
-version = "1.5.2"
+// 1.5.3：适配 SPW 1.20.0（标题栏按 trace 确认、侧栏 Provider 固定数组结构、注入等待放宽）
+version = "1.5.3"
 
 val pluginId = "com.spwmods.waerwak.listenstats"
 val pluginVersion = version.toString()

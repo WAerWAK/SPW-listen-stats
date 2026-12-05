@@ -100,6 +100,27 @@ data class HostUiTargets(
         )
 
         /**
+         * SPW 1.20.0：宿主升级 Compose Multiplatform 1.13.0 / Workshop API 0.1.0-dev25
+         *
+         * 1.20 的差异（均由 jar 字节码实测）：
+         * - 标题栏行里 Quick 前一个变成 CastCaptionButton（条件渲染，未投屏不组合），
+         *   真正的 DebugCaptionButton 移到别处；所以 debugCaption 不能再用“前一个”的旧值。
+         * - 内层材质点仍是 AppNavigationKt 内唯一的 SharedTransitionLayout。
+         * - caption 控件类/方法名恰好与 1.19.3 相同，沿用默认值。
+         */
+        private val V1200 = HostUiTargets(
+            pageCaller = "androidx.compose.ui.\u01bc",
+            titlebarCaller = "androidx.compose.ui.\u0285",
+            debugCaption = "androidx.compose.ui.\u0920",
+            reuseHostCaption = true,
+            contentOwner = "androidx.compose.animation.SharedTransitionScopeKt",
+            contentMethod = "SharedTransitionLayout",
+            contentDescriptor = "(Landroidx/compose/ui/Modifier;Lkotlin/jvm/functions/Function3;" +
+                "Landroidx/compose/runtime/Composer;II)V",
+            contentCaller = "com.xuncorp.voxzen.ui.navigation.AppNavigationKt"
+        )
+
+        /**
          * 取对应版本的注入目标；未适配的版本返回 null
          *
          * 刻意**不回退**到最近已知的一组：混淆名在宿主里会指向完全不同的类，
@@ -110,6 +131,7 @@ data class HostUiTargets(
             version.startsWith("1.19.0") -> V1190
             version.startsWith("1.19.1") -> V1191
             version.startsWith("1.19.3") -> V1193
+            version.startsWith("1.20.0") -> V1200
             else -> null
         }
     }

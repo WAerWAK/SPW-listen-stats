@@ -179,7 +179,7 @@ object OverlayInjection {
         private set
 
     /** 把注入结果追加到数据目录的 hook-diag.txt，宿主更新后定位失败原因用 */
-    private fun writeDiag(tag: String, message: String) {
+    internal fun writeDiag(tag: String, message: String) {
         try {
             val dir = StatsStore.dataDirOrNull() ?: return
             val stamp = SimpleDateFormat("MM-dd HH:mm:ss", Locale.ROOT).format(Date())
@@ -600,7 +600,9 @@ object OverlayInjection {
      * - 扫描/发现仍在调用线程（通常是后台线程）完成，不阻塞宿主启动
      * - **注册与释放统一在宿主界面线程（AWT EDT）执行**：字节码插桩与 Compose 组合
      *   都归宿主界面线程管，跨线程注册是 1.5.1 遗留的隐患
-     * - 等待 EDT 最多 3 秒；超时放弃本次注册（宿主界面线程忙时不让插件拖住启动）
+     * - 等待 EDT 最多 20 秒；超时放弃本次注册（后台线程等待，不阻塞宿主启动）
+     *   1.20 首次扫描约 6~7 秒（类数 78,591），宿主启动阶段 EDT 常忙，5 秒超时太短：
+     *   超时后整轮注册作废，再次触发时又要重扫一遍（反而更慢）。
      */
     fun install(): String {
         val blocked = blockedRollback
@@ -635,7 +637,7 @@ object OverlayInjection {
                 }
             })
             val done = try {
-                latch.await(5, java.util.concurrent.TimeUnit.SECONDS)
+                latch.await(20, java.util.concurrent.TimeUnit.SECONDS)
             } catch (t: InterruptedException) {
                 false
             }

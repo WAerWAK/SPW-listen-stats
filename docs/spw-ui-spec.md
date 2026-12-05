@@ -1,4 +1,4 @@
-# SPW UI 逆向规范（SPW 1.19.3 / Steam）
+# SPW UI 逆向规范（SPW 1.20.0 / Steam）
 
 本文是把 SPW 的界面实现逐层反编译后的结论汇总，用于在插件里"按 SPW 风格精准复刻"。
 
@@ -6,6 +6,10 @@
 
 > 1.19.3 说明：宿主每次更新都会重排混淆类名，注入点已改为**结构化发现**（见 `docs/hook-targets.md`），
 > 本文记录的配色 / 尺寸 / 组件结构在 1.19.3 上仍然成立。
+>
+> **1.20.0 补充**：宿主新增「跟随系统强调色」后，面板未接入该色板（见 `docs/hook-targets.md` §2.1 说明）；
+> 读取宿主 `SaltTheme.colors` 在现有注入位置不可行：`SaltTheme.getColors` 依赖 `LocalSaltConfigs` /
+> `LocalSaltDynamicColors`，而这两个 local 在 AppNavigation 之后已不存在，会读到浅色默认值（深色主题下文字变不可见）。
 
 ---
 

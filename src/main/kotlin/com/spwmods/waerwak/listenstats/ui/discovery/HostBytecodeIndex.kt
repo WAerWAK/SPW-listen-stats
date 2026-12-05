@@ -33,6 +33,29 @@ data class HostMethod(val owner: String, val name: String, val descriptor: Strin
         return list
     }
 
+    /**
+     * JVM 参数名（Workshop Hook API 要求的格式）
+     *
+     * 数组必须用描述符形式（`[Landroidx/compose/runtime/ProvidedValue;`），不能用
+     * `Type.className` 的 Java 源码写法（`androidx.compose.runtime.ProvidedValue[]`）；
+     * 后者会被宿主的方法解析器拒绝（表现为注册抛异常）。
+     */
+    fun jvmParameterNames(): List<String> {
+        var list = ArrayList<String>()
+        var types = Type.getArgumentTypes(descriptor)
+        var i = 0
+        while (i < types.size) {
+            var type = types[i]
+            if (type.sort == Type.ARRAY) {
+                list.add(type.descriptor.replace('/', '.'))
+            } else {
+                list.add(type.className)
+            }
+            i++
+        }
+        return list
+    }
+
     /** 返回类型描述符（如 V / Lfoo/Bar;） */
     fun returnTypeDescriptor(): String {
         return Type.getReturnType(descriptor).descriptor
@@ -47,6 +70,15 @@ class HostMethodBody(
     val calls: ArrayList<HostMethod>,
     val fields: ArrayList<HostField>
 ) {
+    /**
+     * Compose 编译器的 trace 名称（`ComposerKt.traceEventStart` 前一个字符串常量）
+     *
+     * 形如 `com.xuncorp.voxzen.ui.main.titlebar.DebugCaptionButton (DebugCaptionButton.kt:35)`。
+     * 宿主 release 仍保留（未裁剪 source information），可用来确认“这个 composable 到底是谁”，
+     * 不再只靠相邻位置猜。取不到时为 null（老宿主/非 Compose 方法）。
+     */
+    var composeTrace: String? = null
+
     fun isStatic(): Boolean = access and Opcodes.ACC_STATIC != 0
     fun isPublic(): Boolean = access and Opcodes.ACC_PUBLIC != 0
 }
@@ -70,6 +102,10 @@ class HostBytecodeIndex(
     companion object {
         /** 只索引 Compose 相关的类：宿主里 4 万多个 class，全量解析太慢也无必要 */
         private val MARKER = "androidx/compose/runtime/".toByteArray(Charsets.UTF_8)
+
+        /** Compose 运行时 trace 入口：组合期调用 traceEventStart("<函数名> (File.kt:行)") */
+        private const val TRACE_OWNER = "androidx/compose/runtime/ComposerKt"
+        private const val TRACE_METHOD = "traceEventStart"
 
         /**
          * 定位宿主字节码（jar 或 class 目录）
@@ -196,8 +232,16 @@ class HostBytecodeIndex(
                 ): MethodVisitor {
                     var calls = ArrayList<HostMethod>()
                     var reads = ArrayList<HostField>()
-                    methods.add(HostMethodBody(HostMethod(owner, name, descriptor), access, calls, reads))
+                    var body = HostMethodBody(HostMethod(owner, name, descriptor), access, calls, reads)
+                    methods.add(body)
                     return object : MethodVisitor(Opcodes.ASM9) {
+                        private var lastConstant: String? = null
+                        private var trace: String? = null
+
+                        override fun visitLdcInsn(value: Any) {
+                            lastConstant = value as? String
+                        }
+
                         override fun visitMethodInsn(
                             opcode: Int,
                             callOwner: String,
@@ -205,6 +249,10 @@ class HostBytecodeIndex(
                             callDescriptor: String,
                             isInterface: Boolean
                         ) {
+                            // traceEventStart 的入参就是组合期 trace 名（紧邻前一个 LDC 字符串）
+                            if (callOwner == TRACE_OWNER && callName == TRACE_METHOD) {
+                                trace = lastConstant
+                            }
                             calls.add(HostMethod(callOwner, callName, callDescriptor))
                         }
 
@@ -217,6 +265,10 @@ class HostBytecodeIndex(
                             if (opcode == Opcodes.GETFIELD || opcode == Opcodes.GETSTATIC) {
                                 reads.add(HostField(fieldOwner, fieldName, fieldDescriptor))
                             }
+                        }
+
+                        override fun visitEnd() {
+                            body.composeTrace = trace
                         }
                     }
                 }

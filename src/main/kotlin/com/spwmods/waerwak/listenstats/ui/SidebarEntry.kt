@@ -117,13 +117,14 @@ object SidebarEntry {
         if (selection == null) {
             // 没有样式抑制也能用入口，只是统计页打开时可能双高亮
             System.err.println("[listen-stats] 侧栏样式抑制不可用（保留入口）")
+            OverlayInjection.writeDiag("sidebar", "style selection unavailable（只保留入口）")
         }
         val handles = HookHandles()
         try {
             val entry = t.entry
             val businessParams = ArrayList<String>(1)
             var i = 0
-            val params = entry.target.parameterTypes()
+            val params = entry.target.jvmParameterNames()
             while (i < params.size - 2) {
                 businessParams.add(params[i])
                 i++
@@ -139,9 +140,16 @@ object SidebarEntry {
             val styleSelection = selection
             if (style != null && styleSelection != null) {
                 try {
+                    // 业务参数跟着发现的描述符走：1.19 = (ProvidedValue, Function2)，
+                    // 1.20 = (ProvidedValue[], Function2)；数组必须用 JVM 描述符写法（[L…;），
+                    // Java 源码写法（…ProvidedValue[]）会被宿主的方法解析器拒绝。
                     val styleParams = ArrayList<String>(2)
-                    styleParams.add("androidx.compose.runtime.ProvidedValue")
-                    styleParams.add("kotlin.jvm.functions.Function2")
+                    val discoveredParams = style.target.jvmParameterNames()
+                    var s = 0
+                    while (s < discoveredParams.size - 2) {
+                        styleParams.add(discoveredParams[s])
+                        s++
+                    }
                     handles += WorkshopApi.hookRegistrar.replaceComposable(
                         className = style.target.dottedOwner(),
                         methodName = style.target.name,
@@ -149,9 +157,15 @@ object SidebarEntry {
                         parameterTypes = styleParams,
                         priority = 50
                     ) { call -> styleSelection.onProviderCall(call) }
+                    OverlayInjection.writeDiag("sidebar", "style register ok params=" + styleParams)
                 } catch (e: Throwable) {
                     // 样式抑制失败不影响入口本身
                     System.err.println("[listen-stats] 侧栏样式抑制注册失败: " + e.message)
+                    OverlayInjection.writeDiag(
+                        "sidebar",
+                        "style register failed params=" + style.target.jvmParameterNames().dropLast(2) +
+                            " " + e.javaClass.simpleName + ": " + e.message
+                    )
                 }
             }
         } catch (e: Throwable) {
@@ -449,6 +463,10 @@ internal class SidebarSelection private constructor(
     private val invokeContent: Method
 ) {
 
+    /** 诊断：只在 active 状态变化时写一行（首次组合 + 首次打开面板） */
+    @Volatile
+    private var reportedActive: Boolean? = null
+
     fun unselected(original: Any): Any? {
         return try {
             if (!styleType.isInstance(original)) return null
@@ -477,23 +495,82 @@ internal class SidebarSelection private constructor(
     @Composable
     fun onProviderCall(call: UiHookCall) {
         if (call.arguments.size < 2) return
-        @Suppress("UNCHECKED_CAST")
-        val value = call.arguments[0] as? ProvidedValue<Any?> ?: return
+        val raw = call.arguments[0] ?: return
         val content = call.arguments[1] ?: return
-        Provider(value, content)
+        @Suppress("UNCHECKED_CAST")
+        val single = raw as? ProvidedValue<*>
+        if (single != null) {
+            // 1.19 单值形态也统一成数组：下面统一用数组重载转发
+            ProviderArray(arrayOf(single), content)
+            return
+        }
+        // 1.20（Compose 1.13）：宿主改成 vararg 形态，第一个参数是 ProvidedValue[]
+        if (raw.javaClass.isArray) ProviderArray(raw, content)
     }
 
-    @Composable
-    private fun Provider(value: ProvidedValue<Any?>, content: Any) {
-        val original = value.value
-        val matches = value.compositionLocal === local
-        val active = EntrySwitches.showSidebar && OverlayInjection.panelOpen.value
-        val neutral = remember(original, matches, active) {
-            if (matches && active && original != null) unselected(original) else null
+    /** 诊断：Provider 首次组合/首次打开面板时写一行，1.20 结构变化时不用猜 */
+    private fun reportCall(message: String, active: Boolean) {
+        if (reportedActive == active) return
+        reportedActive = active
+        try {
+            OverlayInjection.writeDiag("sidebar", "style call " + message)
+        } catch (t: Throwable) {
+            // 诊断写不进去不影响功能
         }
-        val effective = if (neutral != null) local provides neutral else value
-        // 同一组 Provider 与内容调用：统计页开关只切换样式值，不重建侧栏
-        CompositionLocalProvider(effective, LocalUnmaskedSidebarStyle provides original) {
+    }
+
+    /**
+     * 统一按数组形态转发（与参考实现一致）
+     *
+     * 关键：**无论是否抑制、是否命中样式项，都固定提供 N+1 个值**。
+     * 如果面板打开/关闭时 Provider 的个数变化（N ↔ N+1），宿主侧栏子组合的结构会变，
+     * remember/点击回调会错位（表现为点其它栏目却回到之前的页面）。
+     */
+    @Composable
+    private fun ProviderArray(values: Any, content: Any) {
+        val length = java.lang.reflect.Array.getLength(values)
+        var index = -1
+        var original: Any? = null
+        var i = 0
+        while (i < length) {
+            var item = java.lang.reflect.Array.get(values, i)
+            if (item is ProvidedValue<*>) {
+                if (item.compositionLocal === local) {
+                    index = i
+                    original = item.value
+                    break
+                }
+            }
+            i++
+        }
+        val active = EntrySwitches.showSidebar && OverlayInjection.panelOpen.value
+        val neutral = remember(original) {
+            if (original != null) unselected(original) else null
+        }
+        reportCall(
+            "array len=" + length + " style=" + index + " active=" + active +
+                " original=" + (original != null) + " neutral=" + (neutral != null),
+            active
+        )
+        val componentType = values.javaClass.componentType
+        val copy = java.lang.reflect.Array.newInstance(componentType, length + 1)
+        var k = 0
+        while (k < length) {
+            var item = java.lang.reflect.Array.get(values, k)
+            if (k == index && active && neutral != null) item = local provides neutral
+            java.lang.reflect.Array.set(copy, k, item)
+            k++
+        }
+        java.lang.reflect.Array.set(copy, length, LocalUnmaskedSidebarStyle provides original)
+        ForwardArray(copy, content)
+    }
+
+    /** 按数组形态组合宿主内容（调用结构固定，不随面板开关变化） */
+    @Composable
+    private fun ForwardArray(values: Any, content: Any) {
+        @Suppress("UNCHECKED_CAST")
+        val array = values as Array<ProvidedValue<*>>
+        CompositionLocalProvider(*array) {
             invokeContent.invoke(content, currentComposer, 0)
         }
     }

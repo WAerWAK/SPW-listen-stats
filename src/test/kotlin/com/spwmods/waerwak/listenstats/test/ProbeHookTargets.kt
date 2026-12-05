@@ -3,6 +3,7 @@ package com.spwmods.waerwak.listenstats.test
 import com.spwmods.waerwak.listenstats.ui.HostUiTargets
 import com.spwmods.waerwak.listenstats.ui.HostSidebarDiscovery
 import com.spwmods.waerwak.listenstats.ui.discovery.HostBytecodeIndex
+import com.spwmods.waerwak.listenstats.ui.discovery.HostMethod
 import com.spwmods.waerwak.listenstats.ui.discovery.HostUiDiscovery
 import java.io.File
 import kotlin.system.exitProcess
@@ -16,6 +17,10 @@ import kotlin.system.exitProcess
  *   gradle probeHookTargets
  *   gradle probeHookTargets -PspwProbeJar="<SPW>\app\ffmpeg-x64.dll" -PspwProbeVersion=1.19.3
  */
+/** 与 HostUiDiscovery 保持一致的 trace 前缀（probe 侧只用于断言） */
+private const val DEBUG_CAPTION_TRACE = "com.xuncorp.voxzen.ui.main.titlebar.DebugCaptionButton ("
+private const val CAST_CAPTION_TRACE = "com.xuncorp.voxzen.ui.main.titlebar.CastCaptionButton ("
+
 fun main(args: Array<String>) {
     val jarPath = if (args.isNotEmpty()) args[0] else ""
     if (jarPath.isEmpty() || !File(jarPath).isFile) {
@@ -47,6 +52,22 @@ fun main(args: Array<String>) {
         println("  pageCaller      = " + t.pageCaller)
         println("  titlebarCaller  = " + t.titlebarCaller)
         println("  debugCaption    = " + t.debugCaption + "  (method " + t.debugCaptionMethod + ")")
+        // 标题栏插入点的身份校验：1.20 把条件渲染的 CastCaptionButton 放到 Quick 附近，
+        // 只靠相邻位置会命中一个从不组合的点位（注册成功但按钮永不显示）。
+        val captionEntry = HostMethod(
+            t.debugCaption.replace('.', '/'),
+            t.debugCaptionMethod,
+            "(Landroidx/compose/runtime/Composer;I)V"
+        )
+        val captionTrace = index.body(captionEntry)?.composeTrace
+        println("  debugTrace      = " + (captionTrace ?: "（无 trace）"))
+        if (captionTrace != null && captionTrace.startsWith(CAST_CAPTION_TRACE)) {
+            failures++
+            println("  FAIL debugTrace  = 命中 CastCaptionButton（条件渲染，按钮不会显示）")
+        }
+        if (captionTrace != null && !captionTrace.startsWith(DEBUG_CAPTION_TRACE)) {
+            println("  warning         = debugCaption 不是 DebugCaptionButton（旧宿主回退判据）")
+        }
         println("  captionClass    = " + t.captionClass + "  (method " + t.captionMethodName + ")")
         // 1.5.1.1：标题栏/材质是可选组，降级不能当失败，但必须打印出来
         if (t.titlebarAvailable) {

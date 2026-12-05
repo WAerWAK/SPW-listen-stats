@@ -38,8 +38,9 @@ object HostTargetResolver {
      *
      * 2 → 3：标题栏成为可选组（发现失败时写 `caption.*=none`），旧缓存一律失效重扫。
      * 3 → 4：新增左侧栏入口（`sidebar.*` 四行）。
+     * 4 → 5：标题栏判据改为按 Compose trace 确认 DebugCaptionButton（1.20 的旧缓存可能记的是 Cast）。
      */
-    private const val FORMAT = 4
+    private const val FORMAT = 5
 
     private var memory: ResolvedHostTargets? = null
     private var memoryVersion: String = ""

@@ -10,7 +10,8 @@ import com.spwmods.waerwak.listenstats.ui.HostUiTargets
  * 1. 面板（**必需**）：调用了 `AppNavigationKt.AppNavigation(Composer, int)` 的唯一外部类，且该类里只有 1 处调用点。
  * 2. 标题栏（**可选**）：宿主 caption button 组件 = 值类型 10 参静态 composable（内部再调 9 参重载）；
  *    它被标题栏里某个零参 composable 调用，那个 composable 的调用类就是标题栏行；
- *    行里排在它前一个的零参 composable，就是我们要 hook 的 DebugCaptionButton 模板。
+ *    行里**按 Compose trace 名为 DebugCaptionButton** 的那个零参 composable，就是我们要 hook 的模板。
+ *    不能再用“排在它前一个”：1.20 把条件渲染的 CastCaptionButton 放到前面，会命中一个从不组合的点位。
  * 3. 材质层（**可选**）：面板调用类里那处 `(Modifier, Z, Function3, Composer, II)` 调用，
  *    且其方法体里再次调用同描述符并调用 DrawModifierKt。
  *
@@ -54,6 +55,12 @@ object HostUiDiscovery {
     private const val DRAW_OWNER = "androidx/compose/ui/draw/DrawModifierKt"
     private const val COMPOSER_OWNER = "androidx/compose/runtime/ComposerKt"
 
+    /** Compose 组合 trace 前缀：标题栏按钮的身份校验（宿主 release 仍保留） */
+    private const val DEBUG_CAPTION_TRACE = "com.xuncorp.voxzen.ui.main.titlebar.DebugCaptionButton ("
+
+    /** 投屏按钮：1.20 起位于快速设置按钮前，且条件渲染（未投屏时不组合），绝不能当插入点 */
+    private const val CAST_CAPTION_TRACE = "com.xuncorp.voxzen.ui.main.titlebar.CastCaptionButton ("
+
     fun discover(index: HostBytecodeIndex): DiscoveredUiTargets {
         val nav = HostMethod(NAV_OWNER, NAV_METHOD, NAV_DESC)
         val pageCaller = uniquePageCaller(index, nav)
@@ -70,20 +77,9 @@ object HostUiDiscovery {
             val rowOwner = uniqueCallerOf(index, entry)
             val row = findRow(index, rowOwner, entry)
             val entries = collectComposableEntries(index, row)
-            var position = -1
-            var i = 0
-            while (i < entries.size) {
-                if (entries[i] == entry) position = i
-                i++
-            }
-            check(position > 0) { "标题栏结构变化：找不到 DebugCaptionButton 的前一个 composable" }
-            val predecessor = entries[position - 1]
-            val predecessorCaller = uniqueCallerOf(index, predecessor)
-            check(predecessorCaller == rowOwner) {
-                "标题栏结构变化：DebugCaptionButton 模板的调用类不是标题栏行（" + predecessorCaller + " != " + rowOwner + "）"
-            }
+            val template = findDebugCaption(index, entries, entry, rowOwner)
             captionControl = control
-            captionTemplate = predecessor
+            captionTemplate = template
             captionRowOwner = rowOwner
         } catch (t: Exception) {
             warnings.add("titlebar: " + (t.message ?: t.javaClass.simpleName))
@@ -240,6 +236,53 @@ object HostUiDiscovery {
             if (hit) matches.add(body.method)
         }
         return unique(matches, "调用 caption button 的标题栏 composable")
+    }
+
+    /**
+     * 找标题栏按钮的插入点
+     *
+     * 首选按 Compose trace 名称确认是 DebugCaptionButton；1.20 起相邻位置不再可靠
+     * （前一个可能是条件渲染的 CastCaptionButton，hook 注册成功但运行时从不组合）。
+     * 取不到 trace（老宿主）时回退旧“相邻”判据，但必须跳过投屏按钮。
+     */
+    private fun findDebugCaption(
+        index: HostBytecodeIndex,
+        entries: ArrayList<HostMethod>,
+        captionEntry: HostMethod,
+        rowOwner: String
+    ): HostMethod {
+        var byTrace: HostMethod? = null
+        var i = 0
+        while (i < entries.size) {
+            var trace = index.body(entries[i])?.composeTrace
+            if (trace != null && trace.startsWith(DEBUG_CAPTION_TRACE)) {
+                check(byTrace == null) { "标题栏结构变化：DebugCaptionButton 不唯一" }
+                byTrace = entries[i]
+            }
+            i++
+        }
+        if (byTrace != null) {
+            var caller = uniqueCallerOf(index, byTrace)
+            check(caller == rowOwner) {
+                "标题栏结构变化：DebugCaptionButton 的调用类不是标题栏行（" + caller + " != " + rowOwner + "）"
+            }
+            return byTrace
+        }
+        var position = -1
+        i = 0
+        while (i < entries.size) {
+            if (entries[i] == captionEntry) position = i
+            i++
+        }
+        check(position > 0) { "标题栏结构变化：找不到 DebugCaptionButton 的插入点" }
+        var cursor = position - 1
+        while (cursor >= 0) {
+            var candidate = entries[cursor]
+            var trace = index.body(candidate)?.composeTrace
+            if (trace == null || !trace.startsWith(CAST_CAPTION_TRACE)) return candidate
+            cursor--
+        }
+        error("标题栏结构变化：插入点候选只有投屏按钮（条件渲染），拒绝注入")
     }
 
     /** 目标方法（或其调用）在宿主里的唯一外部调用类 */

@@ -636,7 +636,7 @@ fun main() {
         MissingStore.clear()
     }
 
-    test("宿主界面结构化发现与 1.19.3 目标一致") {
+    test("宿主界面结构化发现与 1.20.0 目标一致（标题栏不命中投屏按钮）") {
         val jarPath = System.getProperty("spw.host.jar")
         if (jarPath == null || !File(jarPath).isFile) {
             println("    （跳过：未提供 -Dspw.host.jar）")
@@ -645,8 +645,8 @@ fun main() {
             val index = HostBytecodeIndex.read(File(jarPath).toPath())
             val discovered = HostUiDiscovery.discover(index)
             val elapsed = System.currentTimeMillis() - started
-            val golden = HostUiTargets.forVersion("1.19.3")
-            check(golden != null, "版本表应登记 1.19.3")
+            val golden = HostUiTargets.forVersion("1.20.0")
+            check(golden != null, "版本表应登记 1.20.0")
             val t = discovered.targets
             check(t.pageCaller == golden!!.pageCaller, "pageCaller 不一致：" + t.pageCaller + " != " + golden.pageCaller)
             check(t.titlebarCaller == golden.titlebarCaller, "titlebarCaller 不一致：" + t.titlebarCaller + " != " + golden.titlebarCaller)
@@ -654,23 +654,44 @@ fun main() {
             check(t.captionClass == golden.captionClass, "captionClass 不一致：" + t.captionClass + " != " + golden.captionClass)
             check(t.debugCaptionMethod == golden.debugCaptionMethod, "debugCaptionMethod 不一致")
             check(t.captionMethodName == golden.captionMethodName, "captionMethodName 不一致")
+            // 1.20 关键回归：Quick 前一个是条件渲染的 CastCaptionButton，
+            // 必须按 Compose trace 确认真的是 DebugCaptionButton，否则按钮注册成功但永不显示。
+            val captionMethod = HostMethod(
+                t.debugCaption.replace('.', '/'),
+                t.debugCaptionMethod,
+                "(Landroidx/compose/runtime/Composer;I)V"
+            )
+            val trace = index.body(captionMethod)?.composeTrace
+            check(
+                trace != null && trace.startsWith("com.xuncorp.voxzen.ui.main.titlebar.DebugCaptionButton ("),
+                "标题栏插入点应是 DebugCaptionButton，实际 trace=" + trace
+            )
             check(discovered.layer != null, "应能发现材质 Layer 位点")
             check(t.contentOwner == golden.contentOwner, "内层材质点 owner 不一致：" + t.contentOwner)
             check(t.contentMethod == golden.contentMethod, "内层材质点 method 不一致")
             check(t.contentDescriptor == golden.contentDescriptor, "内层材质点 descriptor 不一致")
             check(t.contentCaller == golden.contentCaller, "内层材质点 caller 不一致：" + t.contentCaller)
             check(discovered.content != null, "应能发现内层材质点")
-            check(discovered.layer != null, "应能发现材质 Layer 位点")
-            check(t.titlebarAvailable, "1.19.3 应能发现标题栏入口")
-            check(t.warnings.isEmpty(), "1.19.3 不应有降级警告：" + t.warnings)
+            check(t.titlebarAvailable, "1.20.0 应能发现标题栏入口")
+            check(t.warnings.isEmpty(), "1.20.0 不应有降级警告：" + t.warnings)
             val sidebar = t.sidebar
-            check(sidebar != null, "1.19.3 应能发现左侧栏入口（可选组）")
+            check(sidebar != null, "1.20.0 应能发现左侧栏入口（可选组）")
             if (sidebar != null) {
                 check(sidebar.entry.target.name.isNotEmpty(), "侧栏入口目标不应为空")
                 check(sidebar.entry.caller.isNotEmpty(), "侧栏入口调用点不应为空")
                 check(sidebar.row.parameterTypes().size == 11, "侧栏行应为 11 参")
                 check(sidebar.routeGetter.parameterTypes().isEmpty(), "route getter 应为零参")
-                check(sidebar.style != null, "应能发现侧栏样式 Provider 调用点")
+                // 1.20 的 Provider 首参是 ProvidedValue[]，旧判据会返回 null
+                check(sidebar.style != null, "应能发现侧栏样式 Provider 调用点（1.20 为数组形态）")
+                val style = sidebar.style
+                if (style != null) {
+                    val first = style.target.parameterTypes()[0]
+                    check(
+                        first == "androidx.compose.runtime.ProvidedValue" ||
+                            first == "androidx.compose.runtime.ProvidedValue[]",
+                        "侧栏 Provider 首参形态未知：" + first
+                    )
+                }
             }
             check(elapsed < 30_000L, "扫描耗时过长：" + elapsed + "ms")
             println("    （扫描 " + index.methods.size + " 个方法，用时 " + elapsed + "ms）")
@@ -759,7 +780,7 @@ fun main() {
         check(hasTitlebarWarning, "应记录标题栏降级原因：" + discovered.targets.warnings)
     }
 
-    test("注入点缓存 format 4：标题栏降级可读，旧格式被拒") {
+    test("注入点缓存 format 5：标题栏降级可读，旧格式被拒") {
         val dir = File(
             System.getProperty("java.io.tmpdir"),
             "spw-listenstats-cache-" + System.nanoTime()
@@ -767,7 +788,7 @@ fun main() {
         dir.mkdirs()
         val file = File(dir, "host-targets.txt")
         val text = StringBuilder()
-        text.append("format=4\n")
+        text.append("format=5\n")
         text.append("plugin=9.9.9\n")
         text.append("path=/host.jar\n")
         text.append("sha256=-\n")
@@ -782,7 +803,7 @@ fun main() {
         file.writeText(text.toString(), Charsets.UTF_8)
 
         val read = HostTargetResolver.readCache(dir, "9.9.9", "/host.jar", null)
-        check(read != null, "format 3 缓存应可读")
+        check(read != null, "format 5 缓存应可读")
         check(
             read!!.targets.pageCaller == "androidx.compose.ui.cachedpage",
             "pageCaller 应转回点分形式：" + read.targets.pageCaller
@@ -790,10 +811,10 @@ fun main() {
         check(!read.targets.titlebarAvailable, "caption=none 应解析为标题栏降级")
         check(read.targets.warnings.isNotEmpty(), "降级应带 warning")
 
-        file.writeText(text.toString().replace("format=4", "format=3"), Charsets.UTF_8)
+        file.writeText(text.toString().replace("format=5", "format=4"), Charsets.UTF_8)
         check(
             HostTargetResolver.readCache(dir, "9.9.9", "/host.jar", null) == null,
-            "format 2 缓存应被拒绝"
+            "format 4 缓存应被拒绝（判据已变，必须重扫）"
         )
 
         file.writeText(text.toString(), Charsets.UTF_8)
@@ -803,7 +824,7 @@ fun main() {
         )
     }
 
-    test("注入点缓存 format 4：caption.control 只有 3 段也能命中") {
+    test("注入点缓存 format 5：caption.control 只有 3 段也能命中") {
         val dir = File(
             System.getProperty("java.io.tmpdir"),
             "spw-listenstats-cache-full-" + System.nanoTime()
@@ -811,7 +832,7 @@ fun main() {
         dir.mkdirs()
         val file = File(dir, "host-targets.txt")
         val text = StringBuilder()
-        text.append("format=4\n")
+        text.append("format=5\n")
         text.append("plugin=1.5.1.1\n")
         text.append("path=/host.jar\n")
         text.append("sha256=-\n")
