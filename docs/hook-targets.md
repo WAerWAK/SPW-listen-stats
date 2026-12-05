@@ -38,7 +38,7 @@
 - **诊断报告**：`DiagReport.write()` 写 `诊断报告-<时间戳>.txt`（版本/权限/注入态/计时异常/
   `hook-diag.txt` 与 `listen-stats.log` 尾部）；**不含**歌名/歌手/音频路径（回归测试会断言）。
 
-## 0.2 左侧栏入口（1.5.2.1，可选组）
+## 0.2 左侧栏入口（1.5.2.1 起；1.5.3 修 Provider 结构）
 
 - 发现（`ui/HostSidebar.kt`，纯结构判据）：
   1. `routeRow`：3 参 composable（route + Composer + int），方法体里同时调用原生侧栏行（11 参）与 `stringResource`；
@@ -164,7 +164,7 @@ Kotlin 编译器看不到 `androidx.compose.runtime` 的顶层函数；由 `tool
 1. **离线验证**：`gradle runDataTests`。其中「宿主界面结构化发现与 1.20.0 目标一致」会在新宿主 jar 上
    跑一遍发现，断言与 §2.1 一致、并断言标题栏插入点的 trace 是 `DebugCaptionButton`（不是投屏按钮）；不一致会 FAIL 并打印实际值。
 2. **部署前门禁**：`gradle probeHookTargets`（默认扫 `build/host/spw-host.jar`）；换 jar 时用
-   `-PspwProbeJar="<宿主jar>" -PspwProbeVersion=1.19.3` 直接与版本表对比。
+   `-PspwProbeJar="<宿主jar>" -PspwProbeVersion=<版本>` 直接与版本表对比。
    它不启动 SPW、不注册 hook，只用 `HostUiDiscovery` 扫一遍并打印五元组；发现不唯一或与版本表
    不一致就以退出码 1 结束，避免装上去才发现 (0 calls)。
 3. **部署并看 `hook-diag.txt`**：`resolve source=scan`（换 jar 后必然重扫）+ `install ok layer=true`。
