@@ -211,4 +211,4 @@ Kotlin 编译器看不到 `androidx.compose.runtime` 的顶层函数；由 `tool
 - **ComposableSingletons 类里的插入可能不渲染**：某些缓存 lambda 内 afterComposable 注册成功但内容不进组合。
 - `appendContent` 只能包装**非 composable** 的 `Function1` DSL 参数，标题栏几层都是 composable lambda，用不了。
 - **多插件共存**：我们把面板包在宿主 Layer 外层（B2），尽量不与其他插件抢 `AppNavigation` 的替换点；
-  与同类插件同时启用时的崩溃排查见 `D:\DeepSeek Harness\听歌统计-待办.md` 的 WAIT-1。
+  与同类插件同时启用时的崩溃排查见本地 `_scratch/docs/待办.md` 的 WAIT-1。
