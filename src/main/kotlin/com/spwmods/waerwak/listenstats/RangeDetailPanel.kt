@@ -57,17 +57,8 @@ internal fun RangeDetailDialog(onDismiss: () -> Unit) {
         totalMs += rows[i].ms
         i++
     }
-    Box(
-        Modifier.fillMaxSize().dismissOnOutsidePress(onDismiss),
-        contentAlignment = Alignment.Center
-    ) {
-        Surface(
-            shape = SaltDesign.shapeLarge,
-            color = p.dialogSurface,
-            shadowElevation = 18.dp,
-            modifier = Modifier.consumePress()
-        ) {
-            Column(Modifier.width(560.dp).padding(20.dp)) {
+    DialogPanel(width = 560.dp, onDismiss = onDismiss, resetKey = fromMs to toMs) {
+        Column(Modifier.fillMaxWidth().padding(20.dp)) {
                 GroupHeader(title)
                 Text(
                     totalCount.toString() + " 次 · " + formatMsPrecise(totalMs) + " · " + rows.size + " 首曲目",
@@ -140,6 +131,5 @@ internal fun RangeDetailDialog(onDismiss: () -> Unit) {
                     SortChip("关闭", selected = false, modifier = Modifier.width(96.dp)) { onDismiss() }
                 }
             }
-        }
     }
 }

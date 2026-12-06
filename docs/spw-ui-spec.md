@@ -7,9 +7,11 @@
 > 1.19.3 说明：宿主每次更新都会重排混淆类名，注入点已改为**结构化发现**（见 `docs/hook-targets.md`），
 > 本文记录的配色 / 尺寸 / 组件结构在 1.19.3 上仍然成立。
 >
-> **1.20.0 补充**：宿主新增「跟随系统强调色」后，面板未接入该色板（见 `docs/hook-targets.md` §2.1 说明）；
-> 读取宿主 `SaltTheme.colors` 在现有注入位置不可行：`SaltTheme.getColors` 依赖 `LocalSaltConfigs` /
-> `LocalSaltDynamicColors`，而这两个 local 在 AppNavigation 之后已不存在，会读到浅色默认值（深色主题下文字变不可见）。
+> **1.20.0 补充**：宿主新增「跟随系统强调色」。面板**已接入**（`ui/HostAccent.kt`）：只替换 `highlight`（`labelAccent` 由它派生），
+> 背景分层 / 材质继续用内置板。读取方式是**按系统强调色复刻**而不是读 `SaltTheme.colors`：
+> `SaltTheme.getColors` / `CompositionLocal.current` 都需要组合期的 `Composer`，而 `androidx.compose.runtime.currentComposer`
+> 已被 R8 移除，插件侧无法在现有注入位置取得该实例（强行用会拿到浅色默认值）。
+> 复刻链路与实测值见 §2.1。
 
 ---
 
@@ -37,6 +39,40 @@
 ```
 
 > 注意：SaltUI 默认是 `#0088FF`，SPW **改成了 `#4CC2FF`**。这是"看起来不像"的首要原因。
+
+#### 2.1.1 跟随系统强调色（1.20）
+
+宿主链路（字节码 + WinRT 实测）：
+
+```
+AppConfig.followSystemAccentColor（开关）
+  → WindowsAccentObserver（JNA + WinRT UISettings.GetColorValue）
+  → AccentColors(light = AccentDark1, dark = AccentLight2)
+  → SaltDynamicColors.copy(light.highlight = …, dark.highlight = …) → SaltTheme
+```
+
+⚠️ **WinRT `UIColorType` 枚举值不是字典顺序**（实测）：
+`Background=0 / Foreground=1 / AccentDark3=2 / AccentDark2=3 / AccentDark1=4 / Accent=5 /
+AccentLight1=6 / AccentLight2=7 / AccentLight3=8 / Complement=9`。
+宿主 `WindowsAccentObserver$UiSettings.readColors()` 传的是 **`color(4)` 与 `color(7)`**，
+即浅色板 = **AccentDark1**、深色板 = **AccentLight2**（不要以为 4 就是 Dark3）。
+
+**只替换 `highlight` 一个槽位**，其余颜色仍是 SaltUI 默认板。未开启时：深色 `#4CC2FF`（`theme.Ϳ` 硬编码）、浅色 SaltUI 默认 `#0470E6`。
+
+系统强调色可精确复刻（与本机 WinRT `UISettings.GetColorValue` 逐字节一致）：
+
+| 注册表 | 含义 |
+| --- | --- |
+| `HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Accent` → `AccentPalette` | 8 × RGBX（32 字节） |
+| 索引 1 | `AccentLight2` → 深色板使用 |
+| 索引 4 | `AccentDark1` → 浅色板使用 |
+
+实测对照（本机，强调色 `#2D7D9A`）：索引 0..7 = `A7E8ED / 6FC4D5 / 3598B7 / 2D7D9A / 266C88 / 17455F / 08213A / 00CC6A`，
+正好对应 WinRT 的 `AccentLight3 / Light2 / Light1 / Accent / Dark1 / Dark2 / Dark3 / Complement`。
+**不要用** `DWM\AccentColor`（那是窗口边框色，DWORD 为 `0xAABBGGRR`）。
+
+插件实现（`ui/HostAccent.kt`）：开关打开时 IO 线程 10 秒轮询注册表（`reg.exe` 约 25 ms，值变才更新状态）；
+`labelAccent` 由 `highlight` 派生（色相 −10°、饱和度 ×0.65、亮度深色不变 / 浅色 ×0.88，与内置板比值一致）。
 
 ### 2.2 主题包装 `com.xuncorp.voxzen.ui.theme.Ԩ`
 
@@ -139,7 +175,7 @@ SPW 的插件配置页 `ModConfigScreen` 就是这个结构：
 
 | 能力 | 状态 |
 | --- | --- |
-| 强调色、面板色、分层色 | ✅ 已接入（`SaltDesign` 使用实测值） |
+| 强调色、面板色、分层色 | ✅ 已接入（`SaltDesign` 实测值；开「跟随系统强调色」时 highlight 走 `ui/HostAccent.kt`，见 §2.1.1） |
 | 尺寸/字号/圆角 | ✅ 已接入（SaltUI desktop 值） |
 | 深浅色跟随宿主 | ✅ `AppConfig.isDarkTheme` |
 | 自定义字体 / MiSans | ✅ `Font(identity, data = ByteArray)` + 宿主 classloader 读 `composeResources/.../font/misans.ttf`（详见 `host-api-availability.md` §2.5） |

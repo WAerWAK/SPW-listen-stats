@@ -356,6 +356,8 @@ internal fun InfoTab(
                 AdvancedSection("界面与注入")
                 ItemRow("窗口样式", HostAppearance.lastStyleName)
                 RowDivider()
+                ItemRow("强调色", com.spwmods.waerwak.listenstats.ui.HostAccent.sourceText)
+                RowDivider()
                 ItemRow(
                     "背景",
                     if (bridgeOn) {
@@ -786,6 +788,7 @@ internal fun buildDiagnostics(
     sb.append("计数门槛: ").append(CountRule.describe()).append('\n')
     sb.append("明细保留: ").append(StorageRule.describe()).append('\n')
     sb.append("窗口样式: ").append(HostAppearance.lastStyleName).append('\n')
+    sb.append("强调色: ").append(com.spwmods.waerwak.listenstats.ui.HostAccent.sourceText).append('\n')
     sb.append("背景: ")
     if (bridgeOn) {
         sb.append(if (HostAppearance.isMaterialStyle()) "跟随窗口材质（透明）" else "经典纯色")

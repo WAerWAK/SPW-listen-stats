@@ -79,6 +79,7 @@ object DiagReport {
             .append("（错误 ").append(NavigationHook.lastError ?: "-").append("）\n")
         sb.append("材质桥接        : ").append(HostMaterialState.bridgeAvailable).append('\n')
         sb.append("窗口样式        : ").append(HostAppearance.lastStyleName).append('\n')
+        sb.append("强调色          : ").append(com.spwmods.waerwak.listenstats.ui.HostAccent.sourceText).append('\n')
         sb.append("宿主导航已就绪  : ").append(NavigationHook.navigatorOrNull() != null).append('\n')
         sb.append("浮钮 / 顶栏开关 : ").append(EntrySwitches.floating)
             .append(" / ").append(EntrySwitches.showTitlebar).append('\n')

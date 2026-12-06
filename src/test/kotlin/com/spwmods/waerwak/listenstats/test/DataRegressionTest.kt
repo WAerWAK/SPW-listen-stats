@@ -175,6 +175,30 @@ private fun checkNear(actual: Long, expected: Long, tolerance: Long, message: St
     }
 }
 
+/** RGB 三个通道各自容差内即认为相等（颜色派生允许取整误差） */
+private fun checkColorNear(
+    actual: androidx.compose.ui.graphics.Color,
+    expectedArgb: Int,
+    tolerance: Int,
+    message: String
+) {
+    val ar = (actual.red * 255f + 0.5f).toInt()
+    val ag = (actual.green * 255f + 0.5f).toInt()
+    val ab = (actual.blue * 255f + 0.5f).toInt()
+    val er = (expectedArgb shr 16) and 0xFF
+    val eg = (expectedArgb shr 8) and 0xFF
+    val eb = expectedArgb and 0xFF
+    val dr = if (ar > er) ar - er else er - ar
+    val dg = if (ag > eg) ag - eg else eg - ag
+    val db = if (ab > eb) ab - eb else eb - ab
+    if (dr > tolerance || dg > tolerance || db > tolerance) {
+        throw AssertionError(
+            message + "（实际 " + ar + "," + ag + "," + ab +
+                "，期望 " + er + "," + eg + "," + eb + "±" + tolerance + "）"
+        )
+    }
+}
+
 private fun test(name: String, body: () -> Unit) {
     try {
         body()
@@ -1553,6 +1577,66 @@ fun main() {
         check(com.spwmods.waerwak.listenstats.formatHms(65_000L) == "1:05", "65 秒应显示 1:05")
         check(com.spwmods.waerwak.listenstats.formatHms(3_725_000L) == "1:02:05", "1 小时 2 分 5 秒")
 
+    }
+
+    test("滚动判定：内容超出视口就能滚（不得有溢出死区）") {
+        // 关键回归：窗口只裁掉底部半截时（典型 40px）旧实现返回 0，页面滚不动
+        check(com.spwmods.waerwak.listenstats.scrollMax(600, 640) == 40f, "溢出 40px 应可滚 40px")
+        check(com.spwmods.waerwak.listenstats.scrollMax(600, 1200) == 600f, "溢出一屏应可滚一屏")
+        check(com.spwmods.waerwak.listenstats.scrollMax(600, 600) == 0f, "刚好放得下不滚")
+        check(com.spwmods.waerwak.listenstats.scrollMax(600, 560) == 0f, "内容更短不滚")
+        check(com.spwmods.waerwak.listenstats.scrollMax(600, 601) == 0f, "1px 取整误差不滚")
+        check(com.spwmods.waerwak.listenstats.scrollMax(0, 1000) == 0f, "视口未测量完不滚")
+    }
+
+    test("强调色派生：内置色与原有标签色一致，未跟随系统时用内置值") {
+        // 宿主未开「跟随系统强调色」时必须保持原有配色（不能因为新逻辑变色）
+        val accent = com.spwmods.waerwak.listenstats.ui.HostAccent
+        check(accent.accentFor(true) == androidx.compose.ui.graphics.Color(0xFF4CC2FF), "深色内置强调色")
+        check(accent.accentFor(false) == androidx.compose.ui.graphics.Color(0xFF0470E6), "浅色内置强调色")
+        // 派生规则要能复现内置板：#79B5FF→#8FC7E8（深）、#2777D8→#3A7EA6（浅），容差 ±6
+        checkColorNear(
+            accent.deriveLabelAccent(androidx.compose.ui.graphics.Color(0xFF79B5FF), true),
+            0x8FC7E8, 6, "深色 labelAccent 派生"
+        )
+        checkColorNear(
+            accent.deriveLabelAccent(androidx.compose.ui.graphics.Color(0xFF2777D8), false),
+            0x3A7EA6, 6, "浅色 labelAccent 派生"
+        )
+    }
+
+    test("系统强调色映射：AccentPalette 索引 1 = 深色板、索引 4 = 浅色板") {
+        // 真实注册表字节（本机强调色 #2D7D9A）：A7E8ED/6FC4D5/3598B7/2D7D9A/266C88/17455F/08213A/00CC6A
+        // 宿主 readColors() 用 WinRT UIColorType 4 = AccentDark1（不是 2 = AccentDark3）与 7 = AccentLight2
+        val hex = "A7E8ED006FC4D5003598B7002D7D9A00266C880017455F0008213A0000CC6A00"
+        val bytes = ByteArray(hex.length / 2)
+        var i = 0
+        while (i < bytes.size) {
+            bytes[i] = Integer.parseInt(hex.substring(2 * i, 2 * i + 2), 16).toByte()
+            i++
+        }
+        val accent = com.spwmods.waerwak.listenstats.ui.HostAccent
+        val dark = accent.systemAccentFromPalette(bytes, true)
+        val light = accent.systemAccentFromPalette(bytes, false)
+        check(dark != null && light != null, "应能解析出深浅两套强调色")
+        checkColorNear(dark!!, 0x6FC4D5, 0, "深色板 = AccentLight2")
+        checkColorNear(light!!, 0x266C88, 0, "浅色板 = AccentDark1（不能取 AccentDark3）")
+    }
+
+    test("热力图色阶：1–4 档跟着强调色，0 档保持中性") {
+        val sys = androidx.compose.ui.graphics.Color(0xFF266C88)
+        val l4 = com.spwmods.waerwak.listenstats.heatColor(4, false, sys)
+        checkColorNear(l4, 0x266C88, 0, "最高档应为强调色原色")
+        check((l4.alpha * 255f + 0.5f).toInt() == 0xFF, "最高档应不透明")
+        val l1 = com.spwmods.waerwak.listenstats.heatColor(1, false, sys)
+        checkColorNear(l1, 0x266C88, 0, "第一档同色相（只是透明度不同）")
+        check((l1.alpha * 255f + 0.5f).toInt() == 0x4D, "浅色第一档透明度 0x4D")
+        // 0 档是中性灰：不能跟着强调色变，否则整张网格看起来“天天有数据”
+        val zero = com.spwmods.waerwak.listenstats.heatColor(0, true, sys)
+        checkColorNear(zero, 0xFFFFFF, 0, "深色无听歌格 = 白色")
+        check((zero.alpha * 255f + 0.5f).toInt() == 0x14, "深色无听歌格透明度 0x14")
+        // 未跟随系统时用宿主默认强调色，与历史配色完全一致
+        checkColorNear(com.spwmods.waerwak.listenstats.ui.HostAccent.accentFor(true), 0x4CC2FF, 0, "内置深色强调色")
     }
 
     println()

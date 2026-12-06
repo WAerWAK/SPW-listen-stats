@@ -44,6 +44,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
@@ -59,6 +60,7 @@ import java.text.SimpleDateFormat
 import java.time.LocalDate
 import java.util.Date
 import java.util.Locale
+import kotlin.math.roundToInt
 
 /** SaltUI 分组的标题行：强调色竖条 + 标题 */
 @Composable
@@ -243,7 +245,14 @@ internal fun ScrollArea(
         Box(
             Modifier.fillMaxSize()
                 .onGloballyPositioned {
-                    viewportH = it.size.height
+                    val h = it.size.height
+                    // 只在尺寸真变了时写，避免布局回调里反复触发重组
+                    if (h != viewportH) {
+                        viewportH = h
+                        // 窗口拉高后超出量变小：偏移要跟着收敛，否则底部会留白
+                        val max = scrollMax(h, contentH)
+                        if (offsetY > max) offsetY = max
+                    }
                 }
                 .onPointerEvent(PointerEventType.Scroll) { event ->
                     // 注意：onPointerEvent 的回调会被 pointerInput 冻结在首次组合，
@@ -276,7 +285,12 @@ internal fun ScrollArea(
                     }
             ) {
                 Box(
-                    Modifier.fillMaxWidth().onSizeChanged { contentH = it.height }
+                    Modifier.fillMaxWidth().onSizeChanged {
+                        contentH = it.height
+                        // 内容变短（刷新/切页）时同样收敛偏移
+                        val max = scrollMax(viewportH, it.height)
+                        if (offsetY > max) offsetY = max
+                    }
                 ) {
                     content()
                 }
@@ -288,11 +302,97 @@ internal fun ScrollArea(
 /**
  * 可滚动的最大偏移
  *
- * 差值不到 60px 时视为不可滚：宁可底部少显示一点，也不让顶部被裁。
+ * 只要内容比视口高就允许滚动，差多少滚多少（内容完全放得下时才禁用）。
+ * 曾经用「差值不到 60px 视为不可滚」的死区，导致窗口只裁掉底部半截时
+ * 无法滚动、底部内容永远看不全；现在只保留 1px 容差，用来吸收两层测量
+ * 之间的像素取整误差。
  */
-private fun scrollMax(viewportH: Int, contentH: Int): Float {
-    val raw = (contentH - viewportH).coerceAtLeast(0).toFloat()
-    return if (raw < 60f) 0f else raw
+internal fun scrollMax(viewportH: Int, contentH: Int): Float {
+    if (viewportH <= 0 || contentH <= 0) return 0f
+    val raw = (contentH - viewportH).toFloat()
+    return if (raw > 1f) raw else 0f
+}
+
+/**
+ * 弹层骨架：宽度固定、高度不超过可视区域，超出部分可滚动
+ *
+ * 与 [ScrollArea] 的差别：
+ *  - 高度按内容自适应（内容少时收紧，不拉满）；
+ *  - 用「布局平移」而不是 graphicsLayer，滚动后按钮/列表项的点击位置不会错位；
+ *  - 可视区上下各留 48px，窗口再短也能露出弹层顶部和底部按钮。
+ *
+ * [resetKey] 变化时滚动位置复位（例如曲目详情里换了一首歌）。
+ */
+@Composable
+internal fun DialogPanel(
+    width: Dp,
+    onDismiss: () -> Unit,
+    resetKey: Any = Unit,
+    content: @Composable () -> Unit
+) {
+    val p = LocalSaltPalette.current
+    val density = LocalDensity.current
+    var viewportH by remember { mutableStateOf(0) }
+    var viewportW by remember { mutableStateOf(0) }
+    var contentH by remember { mutableStateOf(0) }
+    var frameH by remember { mutableStateOf(0) }
+    var offsetY by remember(resetKey) { mutableStateOf(0f) }
+
+    Box(
+        Modifier.fillMaxSize()
+            .onGloballyPositioned {
+                viewportH = it.size.height
+                viewportW = it.size.width
+            }
+            .dismissOnOutsidePress(onDismiss),
+        contentAlignment = Alignment.Center
+    ) {
+        // 高度上限：可视区上下各留 48px。首帧还没测到视口时先取保守值，测到后自动重排
+        val maxHPx = if (viewportH > 0) (viewportH - 96).coerceAtLeast(160) else 480
+        val maxWPx = if (viewportW > 0) (viewportW - 32).coerceAtLeast(240) else 100000
+        val widthPx = with(density) { width.toPx() }
+        val targetW = if (widthPx > maxWPx) maxWPx.toFloat() else widthPx
+
+        Surface(
+            shape = SaltDesign.shapeLarge,
+            color = p.dialogSurface,
+            shadowElevation = 18.dp,
+            modifier = Modifier.consumePress()
+                .onPointerEvent(PointerEventType.Scroll) { event ->
+                    // 与 ScrollArea 一样：回调可能被冻结在首次组合，尺寸必须从 State 实时读
+                    val max = scrollMax(frameH, contentH)
+                    if (max > 0f) {
+                        val step = if (frameH > 0) (frameH / 4f).coerceAtLeast(60f) else 60f
+                        val dy = event.changes.firstOrNull()?.scrollDelta?.y ?: 0f
+                        offsetY = (offsetY + dy * step).coerceIn(0f, max)
+                    }
+                }
+        ) {
+            Box(
+                Modifier
+                    .width(with(density) { targetW.toDp() })
+                    .graphicsLayer { clip = true }
+                    .onSizeChanged { frameH = it.height }
+                    .layout { measurable, constraints ->
+                        val cap = if (maxHPx < constraints.maxHeight) maxHPx else constraints.maxHeight
+                        val placeable = measurable.measure(
+                            constraints.copy(maxHeight = Constraints.Infinity)
+                        )
+                        val viewport = placeable.height.coerceAtMost(cap)
+                        layout(placeable.width, viewport) {
+                            // 用 place 做平移：命中区域跟随内容，滚到底也能点到按钮
+                            val max = scrollMax(viewport, placeable.height)
+                            val off = if (offsetY > max) max else if (offsetY < 0f) 0f else offsetY
+                            placeable.place(0, -off.roundToInt())
+                        }
+                    }
+            ) {
+                Box(Modifier.fillMaxWidth().onSizeChanged { contentH = it.height }) {
+                    content()
+                }
+            }
+        }
+    }
 }
 
 

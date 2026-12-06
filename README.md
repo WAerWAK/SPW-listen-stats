@@ -5,7 +5,7 @@
 <h1 align="center">听歌统计 · Salt Player for Windows 插件</h1>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/%E6%9C%80%E6%96%B0%E7%89%88%E6%9C%AC-v1.5.3-8B5CF6?labelColor=1F2937" alt="最新版本">
+  <img src="https://img.shields.io/badge/%E6%9C%80%E6%96%B0%E7%89%88%E6%9C%AC-v1.5.4-8B5CF6?labelColor=1F2937" alt="最新版本">
   <img src="https://img.shields.io/badge/SPW-1.20.0-3B82F6?labelColor=1F2937" alt="SPW 版本">
   <img src="https://img.shields.io/badge/%E5%B9%B3%E5%8F%B0-Windows-0EA5E9?labelColor=1F2937" alt="平台">
   <img src="https://img.shields.io/badge/license-Apache--2.0-22C55E?labelColor=1F2937" alt="许可证">
@@ -93,7 +93,7 @@ GitHub 风格年度热力图（可切换近一年 / 具体年份，悬浮显示�
 - **背景跟随窗口材质**：隐藏宿主内容区，面板背景直接透出 Windows 亚克力 / 云母材质，无截图残影；经典主题下用纯色
 - 点击左侧菜单切页、或点顶部标题栏按钮都不会误关面板；按 `Esc` 逐层退出（先关弹层，再关面板）
 - 面板下沿留空，避开迷你播放条
-- 跟随宿主深色/浅色主题；支持 SPW 壁纸背景
+- 跟随宿主深色/浅色主题；宿主开启「跟随系统强调色」时，面板主色与活跃度页热力图色阶也会跟随系统强调色（改色后 10 秒内生效）；支持 SPW 壁纸背景
 - 播放中数据自动刷新（活跃度页除外，需手动刷新以省性能）
 
 ---
@@ -219,6 +219,7 @@ src/main/kotlin/com/spwmods/waerwak/listenstats/
 └── ui/
     ├── SaltDesign.kt           SaltUI 风格设计 token 与调色板
     ├── HostAppearance.kt       宿主深浅色同步、窗口材质判定
+    ├── HostAccent.kt           系统强调色（跟随系统设置时替换面板主色）
     ├── HostMaterialLayer.kt    材质桥接层（隐藏宿主内容）
     ├── HostFont.kt             宿主字体同步
     ├── HostWindow.kt           宿主主窗口定位

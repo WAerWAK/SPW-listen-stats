@@ -170,7 +170,19 @@ internal fun OverlayHost() {
         styleName == "WindowsMicaAlt"
     // 配色只看样式，不看桥接是否可用：桥接失效时由 transparentPanel 退回实色底，
     // 而不是掉回经典色（否则云母 Alt 会显示成经典灰）
-    val palette = saltPalette(dark, materialStyle, styleName)
+    val basePalette = saltPalette(dark, materialStyle, styleName)
+    // 强调色：宿主开了「跟随系统强调色」就只替换 highlight（labelAccent 由它派生），
+    // 背景/材质/文字分层仍走内置板，避免面板与宿主的分层差异被放大
+    val hostAccent = com.spwmods.waerwak.listenstats.ui.rememberHostAccent(dark)
+    val palette = if (hostAccent == basePalette.highlight) {
+        basePalette
+    } else {
+        basePalette.copy(
+            highlight = hostAccent,
+            labelAccent = com.spwmods.waerwak.listenstats.ui.HostAccent
+                .deriveLabelAccent(hostAccent, dark)
+        )
+    }
     val hostFont = remember { HostFont.family() }
 
     // 全局字体增加值：通过覆盖 Density.fontScale 实现（sp 变大，dp 不变）

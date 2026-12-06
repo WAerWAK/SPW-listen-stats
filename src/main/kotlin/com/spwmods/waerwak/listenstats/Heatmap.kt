@@ -52,6 +52,8 @@ internal fun ActivityHeatmap(
     onSelectDay: (String) -> Unit
 ) {
     val p = LocalSaltPalette.current
+    // 热力格子的强调色：未跟随系统 = 宿主默认色（与历史配色一致），跟随系统 = 系统强调色
+    val heatAccent = com.spwmods.waerwak.listenstats.ui.HostAccent.accentFor(p.isDark)
     val dLocal = LocalDensity.current
     val today = LocalDate.now()
 
@@ -369,7 +371,7 @@ internal fun ActivityHeatmap(
                                                     val ms = if (agg == null) 0L else agg.listenedMs
                                                     val level = HeatmapScale.level(ms, baseline)
                                                     drawRoundRect(
-                                                        color = heatColor(level, p.isDark),
+                                                        color = heatColor(level, p.isDark, heatAccent),
                                                         topLeft = Offset(x, y),
                                                         size = Size(cellPx, cellPx),
                                                         cornerRadius = radius,
@@ -472,24 +474,30 @@ internal fun ActivityHeatmap(
     }
 }
 
-/** 热力图配色：按「当天收听时长」档位（0=无，1–4 递增）而非次数 */
-internal fun heatColor(level: Int, dark: Boolean): Color {
-    if (dark) {
-        return when {
-            level <= 0 -> Color(0x14FFFFFF)
-            level == 1 -> Color(0x4D4CC2FF)
-            level == 2 -> Color(0x804CC2FF)
-            level == 3 -> Color(0xC04CC2FF)
-            else -> Color(0xFF4CC2FF)
+/** 热力图配色：按「当天收听时长」档位（0=无，1–4 递增）而非次数
+ *
+ * 1–4 档只改不透明度、色相跟 [accent]：未开「跟随系统强调色」时传入的就是宿主默认强调色
+ * （深 #4CC2FF / 浅 #0470E6），与历史配色完全一致；开启后自动变成系统强调色。
+ * 0 档（无收听）始终是中性灰，不跟着变——否则整个网格会显得“处处有数据”。
+ */
+internal fun heatColor(level: Int, dark: Boolean, accent: Color): Color {
+    if (level <= 0) return if (dark) Color(0x14FFFFFF) else Color(0x14000000)
+    val alpha = if (dark) {
+        when (level) {
+            1 -> 0x4D
+            2 -> 0x80
+            3 -> 0xC0
+            else -> 0xFF
+        }
+    } else {
+        when (level) {
+            1 -> 0x4D
+            2 -> 0x99
+            3 -> 0xCC
+            else -> 0xFF
         }
     }
-    return when {
-        level <= 0 -> Color(0x14000000)
-        level == 1 -> Color(0x4D0470E6)
-        level == 2 -> Color(0x990470E6)
-        level == 3 -> Color(0xCC0470E6)
-        else -> Color(0xFF0470E6)
-    }
+    return accent.copy(alpha = alpha / 255f)
 }
 
 

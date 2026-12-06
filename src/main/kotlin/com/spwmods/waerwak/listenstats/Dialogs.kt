@@ -50,17 +50,8 @@ internal fun ThresholdEditor(onDismiss: () -> Unit) {
     var ignoreSec by remember { mutableStateOf(CountRule.ignoreMinSeconds) }
     val p = LocalSaltPalette.current
 
-    Box(
-        Modifier.fillMaxSize().dismissOnOutsidePress(onDismiss),
-        contentAlignment = Alignment.Center
-    ) {
-        Surface(
-            shape = SaltDesign.shapeLarge,
-            color = p.dialogSurface,
-            shadowElevation = 18.dp,
-            modifier = Modifier.consumePress()
-        ) {
-            Column(Modifier.width(460.dp).padding(20.dp)) {
+    DialogPanel(width = 460.dp, onDismiss = onDismiss) {
+        Column(Modifier.fillMaxWidth().padding(20.dp)) {
                 GroupHeader("计数门槛")
                 StepperRow(
                     label = "最少时长",
@@ -136,7 +127,6 @@ internal fun ThresholdEditor(onDismiss: () -> Unit) {
                     }
                 }
             }
-        }
     }
 }
 
@@ -183,17 +173,8 @@ internal fun GroupDetailDialog(payload: String, onDismiss: () -> Unit) {
         i++
     }
 
-    Box(
-        Modifier.fillMaxSize().dismissOnOutsidePress(onDismiss),
-        contentAlignment = Alignment.Center
-    ) {
-        Surface(
-            shape = SaltDesign.shapeLarge,
-            color = p.dialogSurface,
-            shadowElevation = 18.dp,
-            modifier = Modifier.consumePress()
-        ) {
-            Column(Modifier.width(620.dp).padding(20.dp)) {
+    DialogPanel(width = 620.dp, onDismiss = onDismiss, resetKey = payload) {
+        Column(Modifier.fillMaxWidth().padding(20.dp)) {
                 GroupHeader(if (byAlbum) "专辑" else "艺术家")
                 Text(
                     name + (if (owner.isNotEmpty()) "（" + owner + "）" else ""),
@@ -267,7 +248,6 @@ internal fun GroupDetailDialog(payload: String, onDismiss: () -> Unit) {
                     SortChip("关闭", selected = false, modifier = Modifier.width(96.dp)) { onDismiss() }
                 }
             }
-        }
     }
 }
 
@@ -293,17 +273,8 @@ internal fun TrackDetailDialog(trackKey: String, onDismiss: () -> Unit) {
         loading = false
     }
 
-    Box(
-        Modifier.fillMaxSize().dismissOnOutsidePress(onDismiss),
-        contentAlignment = Alignment.Center
-    ) {
-        Surface(
-            shape = SaltDesign.shapeLarge,
-            color = p.dialogSurface,
-            shadowElevation = 18.dp,
-            modifier = Modifier.consumePress()
-        ) {
-            Column(Modifier.width(580.dp).padding(20.dp)) {
+    DialogPanel(width = 580.dp, onDismiss = onDismiss, resetKey = trackKey) {
+        Column(Modifier.fillMaxWidth().padding(20.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     TrackCover(agg?.id ?: "", 52.dp)
                     Spacer(Modifier.width(12.dp))
@@ -390,7 +361,6 @@ internal fun TrackDetailDialog(trackKey: String, onDismiss: () -> Unit) {
                     SortChip("关闭", selected = false, modifier = Modifier.width(96.dp)) { onDismiss() }
                 }
             }
-        }
     }
 }
 
@@ -427,17 +397,8 @@ internal fun DayDetailDialog(date: String, onDismiss: () -> Unit) {
         i++
     }
 
-    Box(
-        Modifier.fillMaxSize().dismissOnOutsidePress(onDismiss),
-        contentAlignment = Alignment.Center
-    ) {
-        Surface(
-            shape = SaltDesign.shapeLarge,
-            color = p.dialogSurface,
-            shadowElevation = 18.dp,
-            modifier = Modifier.consumePress()
-        ) {
-            Column(Modifier.width(560.dp).padding(20.dp)) {
+    DialogPanel(width = 560.dp, onDismiss = onDismiss, resetKey = date) {
+        Column(Modifier.fillMaxWidth().padding(20.dp)) {
                 GroupHeader(date + "（" + weekdayText(date) + "）")
                 Text(
                     totalCount.toString() + " 次 · " + formatMsPrecise(totalMs) + " · " + items.size + " 首曲目",
@@ -515,7 +476,6 @@ internal fun DayDetailDialog(date: String, onDismiss: () -> Unit) {
                     SortChip("关闭", selected = false, modifier = Modifier.width(96.dp)) { onDismiss() }
                 }
             }
-        }
     }
 }
 
@@ -525,17 +485,8 @@ internal fun DayDetailDialog(date: String, onDismiss: () -> Unit) {
 internal fun FontSizeEditor(onDismiss: () -> Unit) {
     var extra by remember { mutableStateOf(OverlayInjection.fontExtraPercent.value) }
     val p = LocalSaltPalette.current
-    Box(
-        Modifier.fillMaxSize().dismissOnOutsidePress(onDismiss),
-        contentAlignment = Alignment.Center
-    ) {
-        Surface(
-            shape = SaltDesign.shapeLarge,
-            color = p.dialogSurface,
-            shadowElevation = 18.dp,
-            modifier = Modifier.consumePress()
-        ) {
-            Column(Modifier.width(480.dp).padding(20.dp)) {
+    DialogPanel(width = 480.dp, onDismiss = onDismiss) {
+        Column(Modifier.fillMaxWidth().padding(20.dp)) {
                 GroupHeader("字体大小")
                 StepperRow(
                     label = "字体增加值",
@@ -571,7 +522,6 @@ internal fun FontSizeEditor(onDismiss: () -> Unit) {
                     }
                 }
             }
-        }
     }
 }
 
@@ -581,17 +531,8 @@ internal fun FontSizeEditor(onDismiss: () -> Unit) {
 internal fun RetentionEditor(onDismiss: () -> Unit) {
     var days by remember { mutableStateOf(StorageRule.rawEventKeepDays) }
     val p = LocalSaltPalette.current
-    Box(
-        Modifier.fillMaxSize().dismissOnOutsidePress(onDismiss),
-        contentAlignment = Alignment.Center
-    ) {
-        Surface(
-            shape = SaltDesign.shapeLarge,
-            color = p.dialogSurface,
-            shadowElevation = 18.dp,
-            modifier = Modifier.consumePress()
-        ) {
-            Column(Modifier.width(480.dp).padding(20.dp)) {
+    DialogPanel(width = 480.dp, onDismiss = onDismiss) {
+        Column(Modifier.fillMaxWidth().padding(20.dp)) {
                 GroupHeader("明细保留天数")
                 StepperRow(
                     label = "保留最近",
@@ -626,7 +567,6 @@ internal fun RetentionEditor(onDismiss: () -> Unit) {
                     }
                 }
             }
-        }
     }
 }
 

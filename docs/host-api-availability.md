@@ -117,7 +117,9 @@ val stream = com.xuncorp.voxzen.util.AppConfig::class.java.classLoader
 | `LazyColumn` / `LazyRow` / `rememberLazyListState` | ❌ 全部被裁 |
 | `Modifier.verticalScroll` / `horizontalScroll` / `rememberScrollState` | ❌ 全部被裁 |
 
-替代：本项目手写的 `ScrollArea`（`onPointerEvent(Scroll)` 改偏移 + `graphicsLayer { translationY }` + `drawBehind` 自绘滚动条）。
+替代：本项目手写的 `ScrollArea`（`onPointerEvent(Scroll)` 改偏移 + `graphicsLayer { translationY }`）。
+
+> 1.5.3.1 修正：滚动判定只看「内容高度是否超过视口」，**不要加溢出量死区**（曾用「差值 < 60px 视为不可滚」→ 窗口只裁掉底部半截时滚不动，最后一块内容永远看不全）。内容/视口尺寸变化时要把偏移收敛到新的上限，否则拉高窗口后底部留白。
 
 ### 2.9 Material3
 
@@ -219,6 +221,7 @@ Kotlin 2.4.21 + Compose 插件 in-process 编译时，`firstOrNull { }` / `map {
 | 面板内搜索 | "输入法不可用，做不了搜索" | `OutlinedTextField` + `TextFieldState` 完全可用（中文正常） | 只验证了 `BasicTextField` / `focusable` 被裁，就推广到"所有输入不可行" |
 | `Modifier.blur` | "被 R8 裁掉" | `Modifier.blur` 编译并生效（48dp 高斯，磨砂背景） | 未复测，直接采信早期结论 |
 | 竞品字体实现 | 未发现 | 竞品 `ui/HostFont.kt` 40 行就写清了 | 读了竞品的 DB 和页面代码，漏读了这个文件 |
+| 宿主强调色 | “读 `SaltTheme.colors` 拿不到 → 只能内置色” | 拿不到是事实，但系统强调色可**精确复刻**（`ui/HostAccent.kt`，与 WinRT 逐字节一致） | 把“读不到宿主对象”等同于“做不到跟随”，漏了注册表这条路 |
 
 **通用教训**：
 1. 一条调用路径失败 ≠ 能力不存在。至少验证 2–3 条路径再下结论。
@@ -226,7 +229,6 @@ Kotlin 2.4.21 + Compose 插件 in-process 编译时，`firstOrNull { }` / `map {
 3. 有竞品 / 参考实现时，**整个仓库的文件列表都要过一遍**，不能只读"看起来相关"的几个。
 
 ## 6. 宿主运行时行为约束（1.19.3 实测，1.20.0 沿用；计时相关）
-
 > 这些不是 API 可用性，而是宿主**行为**上的硬约束，依赖"回调"的插件最容易踩。
 
 | 约束 | 实测结论 | 对插件的影响 |
@@ -256,6 +258,7 @@ Kotlin 2.4.21 + Compose 插件 in-process 编译时，`firstOrNull { }` / `map {
 | 配置变更监听 | `ConfigManager.addConfigChangeListener(String, Consumer<ConfigHelper>)` | 配置页开关保存后立即生效（配合 600 ms 轮询兜底） | 注册/注销都在 try 里；不支持时只靠轮询 |
 | 打开插件配置页 | `ScreenRoute$ModConfigContent(String pluginId)` + `Navigator.navigate(route)` | 面板信息页「插件配置」直达宿主管置页 | 构造后立刻校验 `getPluginId()`；要有 Navigator 实例（导航 hook 捕获） |
 | 播放状态（1.20 起，官方 API） | `WorkshopApi.Playback.isPlaying()` | 需要主动查询时不再反射宿主内部字段 | 官方接口，无需结构校验 |
+| 系统强调色（1.20） | `AppConfig.followSystemAccentColor` + `HKCU\…\Explorer\Accent\AccentPalette` | 面板 highlight 跟随系统强调色 | 开关是普通 getter；注册表 8×RGBX（索引 1 = AccentLight2 / 索引 6 = AccentDark3），与 WinRT 逐字节一致；宿主 `SaltTheme.colors` **不可读**（需组合期 `Composer`，`currentComposer` 已被裁） |
 
 - 单曲播放必须按 `addToPlay → prepare → play` 三步：只 addToPlay 会更新队列但不出声。
 - 曲目查询用官方 `WorkshopApi.library.getTrackById(id)`（CompletionStage，10 秒超时）。

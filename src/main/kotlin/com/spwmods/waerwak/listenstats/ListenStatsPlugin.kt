@@ -46,6 +46,12 @@ class ListenStatsPlugin(pluginContext: PluginContext) : SpwPlugin(pluginContext)
             } catch (t: Throwable) {
                 System.err.println("[listen-stats] 预热失败: " + t.message)
             }
+            // 强调色探针：后台读一次开关与系统强调色并落日志（组合线程不跑 reg.exe）
+            try {
+                com.spwmods.waerwak.listenstats.ui.HostAccent.refresh()
+            } catch (t: Throwable) {
+                System.err.println("[listen-stats] 读取强调色失败: " + t.message)
+            }
         }, "listen-stats-prefetch")
         warm.isDaemon = true
         warm.start()

@@ -184,17 +184,8 @@ internal fun CalendarPicker(
     val maxMonthStart = maxDate.withDayOfMonth(1)
     val canForward = month.isBefore(maxMonthStart)
 
-    Box(
-        Modifier.fillMaxSize().dismissOnOutsidePress(onDismiss),
-        contentAlignment = Alignment.Center
-    ) {
-        Surface(
-            shape = SaltDesign.shapeLarge,
-            color = p.dialogSurface,
-            shadowElevation = 18.dp,
-            modifier = Modifier.consumePress()
-        ) {
-            Column(Modifier.width(360.dp).padding(16.dp)) {
+    DialogPanel(width = 360.dp, onDismiss = onDismiss) {
+        Column(Modifier.fillMaxWidth().padding(16.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Surface(
                         onClick = { month = month.minusMonths(1) },
@@ -281,7 +272,6 @@ internal fun CalendarPicker(
                     SortChip("关闭", selected = false, modifier = Modifier.width(96.dp)) { onDismiss() }
                 }
             }
-        }
     }
 }
 
