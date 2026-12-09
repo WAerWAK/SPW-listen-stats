@@ -43,6 +43,9 @@ import com.spwmods.waerwak.listenstats.stats.DayAgg
 import com.spwmods.waerwak.listenstats.stats.StatsStore
 import com.spwmods.waerwak.listenstats.stats.RangeBuckets
 import com.spwmods.waerwak.listenstats.stats.RangePreset
+import com.spwmods.waerwak.listenstats.ui.ChartGlassHolder
+import com.spwmods.waerwak.listenstats.ui.GlassMaterial
+import com.spwmods.waerwak.listenstats.ui.GlassPanel
 import com.spwmods.waerwak.listenstats.ui.LocalSaltPalette
 import com.spwmods.waerwak.listenstats.ui.SaltDesign
 import java.time.LocalDate
@@ -289,9 +292,11 @@ internal fun DurationChart(
                             hovered = -1
                         }
                 ) {
+                    // 悬浮卡片的玻璃：独立源标在下面的绘制层上（卡片是它们的兄弟）
+                    val chartGlass = if (GlassMaterial.apiAvailable) GlassPanel.chartGlass(8f) else ChartGlassHolder.EMPTY
                     // 网格线
                     Box(
-                        Modifier.fillMaxSize().drawBehind {
+                        Modifier.fillMaxSize().then(chartGlass.source).drawBehind {
                             val stepY = size.height / 4f
                             var g = 0
                             while (g <= 4) {
@@ -310,6 +315,7 @@ internal fun DurationChart(
                         // 单块 Canvas 绘制全部柱子（原先每个桶一个 Box：范围拉到几年时会有上千个 composable）
                         Box(
                             Modifier.fillMaxSize()
+                                .then(chartGlass.source)
                                 .onPointerEvent(PointerEventType.Move) { event ->
                                     val chg = event.changes.firstOrNull()
                                     if (chg != null && buckets.isNotEmpty() && plotPx > 0f) {
@@ -350,7 +356,7 @@ internal fun DurationChart(
                     } else {
                         // 折线 / 曲线
                         Box(
-                            Modifier.fillMaxSize().drawBehind {
+                            Modifier.fillMaxSize().then(chartGlass.source).drawBehind {
                                 if (buckets.isEmpty()) return@drawBehind
                                 val n = buckets.size
                                 val stepX = if (n > 1) size.width / (n - 1).toFloat() else size.width
@@ -415,7 +421,7 @@ internal fun DurationChart(
                     }
                     // 叠加层：平均虚线 + 十字光标（在柱/线之上、浮窗之下）
                     Box(
-                        Modifier.fillMaxSize().drawBehind {
+                        Modifier.fillMaxSize().then(chartGlass.source).drawBehind {
                             if (buckets.isEmpty()) return@drawBehind
                             // 平均虚线
                             if (average > 0f && buckets.size > 1 && axisMax > 0f) {
@@ -472,8 +478,8 @@ internal fun DurationChart(
                         if (topPx < 0f) topPx = mouseY + 16f
                         Surface(
                             shape = SaltDesign.shapeMedium,
-                            color = p.dialogSurface,
-                            shadowElevation = 14.dp,
+                            color = if (chartGlass.glass == null) p.dialogSurface else Color.Transparent,
+                            shadowElevation = if (chartGlass.glass == null) 14.dp else 0.dp,
                             border = BorderStroke(1.dp, SolidColor(p.subText.copy(alpha = 0.18f))),
                             modifier = Modifier
                                 .offset(
@@ -482,7 +488,7 @@ internal fun DurationChart(
                                 )
                                 .width(cardW)
                         ) {
-                            Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                            Column(Modifier.then(chartGlass.glass ?: Modifier).padding(horizontal = 14.dp, vertical = 10.dp)) {
                                 Text(bucket.title, fontSize = SaltDesign.fontSizeSub, color = p.text)
                                 Spacer(Modifier.height(4.dp))
                                 Row {

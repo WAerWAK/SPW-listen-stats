@@ -196,12 +196,14 @@ Box(Modifier.onPointerEvent(PointerEventType.Scroll) {
 
 同理适用于 `remember { }` 内捕获的 lambda。滚动跳动、悬停失灵两个 bug 都是这个原因。
 
-### 4.4 `Modifier.shadow` 的运行效果未验证
+### 4.4 `Modifier.shadow` / `Surface(shadowElevation)` 会渗进形状内部
 
-`Modifier.shadow(...)` 编译通过，但 Skiko 是否真的画阴影需要渲染确认。
+`Modifier.shadow(...)` 与 `Surface(shadowElevation = …)` 编译、运行都正常，但 **Compose Desktop
+会把阴影画进形状内部**。背景不透明时看不出来；一旦让 Surface 透明（弹层做玻璃），这层阴影
+就是一块均匀的“实色”，看起来像“框里又一层”。
 
-> 注：本项目的阴影全部走 `Surface(shadowElevation = ...)`，已确认生效，未使用 `Modifier.shadow`。
-> 而 `Modifier.blur` 曾经也被列入本节，现已实测生效，移入 §2.4。
+> 本项目结论：需要玻璃 / 透明背景时，**把 `shadowElevation` 置 0**，否则任何材质调参都会被它盖住。
+> 宿主菜单的浮起感来自自绘的 `menuShadow`，不是 Material 阴影。
 
 ### 4.5 Kotlin 块注释支持嵌套
 
@@ -213,7 +215,28 @@ Kotlin 2.4.21 + Compose 插件 in-process 编译时，`firstOrNull { }` / `map {
 等 inline 函数与 `@Composable` 混用曾导致 codegen 崩溃。本项目约定：循环一律手写 `for`，
 排序一律显式 `Comparator`。
 
-## 5. 误判记录（供后来者避坑）
+## 5. 宿主玻璃材质（1.20 实测）
+
+| 能力 | 结论 |
+|---|---|
+| `GlassEffect.Regular()` / `.Blur` / `.Solid` / `.Transparent` | 编译期可直调（`@OptIn(UnstableSaltUiApi::class)`），`Modifier.glass(...)` 也一样 |
+| `Modifier.glassSource(source)` / `rememberGlassSource()` | 编译期可直调 |
+| `GlassSource()` 构造 | Kotlin 侧 internal → 只能用 `rememberGlassSource()` |
+| `GlassStyles`（含 `glassRimHighlight`） | Kotlin 侧 internal；`glassRimHighlight` 是普通函数，可反射调用（JVM 层 public） |
+| `GlassEffect` 的 `optics` / `tint` / `whitePoint` | **不开放**，无法通过 `GlassEffect` 调整 |
+
+关键陷阱（已踩）：
+
+1. **`sourceKeys` 与多层**：`Modifier.glass(..., sourceKeys = …)` 会跳过“包含该玻璃自身”的祖先 layer。
+   所以不能把弹层自身内容也塞进采样集合（否则文字会被自己的玻璃糊成一片）；正确做法是**分层**：
+   面板 = 0、弹层从 1 起递增，玻璃只采样比自己小的层级。
+2. **子层里的浮窗不能用外层 source**：卡片在面板源的子树内，会被“跳过祖先”整层排除（玻璃变全透明）。
+   子层里的浮窗要自己 `rememberGlassSource()` 并把源标在它的兄弟层（图表绘制层）上。
+3. **透明弹层必须关阴影**，见 §4.4。
+4. 玻璃面本质是“把背后内容模糊/折射后重画一遍”，源大部分透明时就是一层均匀色 —— 想跟宿主菜单一样，
+   源里必须有内容（宿主菜单采样的是整窗界面 + 壁纸）。
+
+## 6. 误判记录（供后来者避坑）
 
 | 事项 | 曾经的结论 | 实际情况 | 根因 |
 |---|---|---|---|
@@ -228,7 +251,7 @@ Kotlin 2.4.21 + Compose 插件 in-process 编译时，`firstOrNull { }` / `map {
 2. 编译失败（被裁）和静默失败（行为不对）是两种完全不同的问题，处置方式也不同。
 3. 有竞品 / 参考实现时，**整个仓库的文件列表都要过一遍**，不能只读"看起来相关"的几个。
 
-## 6. 宿主运行时行为约束（1.19.3 实测，1.20.0 沿用；计时相关）
+## 7. 宿主运行时行为约束（1.19.3 实测，1.20.0 沿用；计时相关）
 > 这些不是 API 可用性，而是宿主**行为**上的硬约束，依赖"回调"的插件最容易踩。
 
 | 约束 | 实测结论 | 对插件的影响 |
@@ -242,7 +265,7 @@ Kotlin 2.4.21 + Compose 插件 in-process 编译时，`firstOrNull { }` / `map {
 | 歌词回调可被其它插件短路 | 宿主 `loadLyrics` 遍历扩展时，任一插件 `updateLyrics`/`onBeforeLoadLyrics` 返回非 null 就跳出循环；排后面的扩展收不到回调（1.19.3 无"预取下一首"路径） | **不能用歌词回调当切歌/会话信号**，一律以 `getCurrentMediaItem().id` 为权威（1.5.1 已改） |
 
 
-## 7. 宿主内部能力（非官方 API，已做结构校验）
+## 8. 宿主内部能力（非官方 API，已做结构校验）
 
 > 这些不在 Workshop 官方 API 里（部分除外），但宿主实测可用。使用前必须校验结构、校验失败就放弃，
 > 宿主升级后由 `verifyHostApi` / 回归测试尽早发现。

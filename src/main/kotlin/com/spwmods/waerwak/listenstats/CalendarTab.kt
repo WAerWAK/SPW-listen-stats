@@ -184,7 +184,7 @@ internal fun CalendarPicker(
     val maxMonthStart = maxDate.withDayOfMonth(1)
     val canForward = month.isBefore(maxMonthStart)
 
-    DialogPanel(width = 360.dp, onDismiss = onDismiss) {
+    DialogPanel(width = 360.dp, onDismiss = onDismiss, glassLevel = 6) {
         Column(Modifier.fillMaxWidth().padding(16.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Surface(

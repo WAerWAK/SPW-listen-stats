@@ -57,7 +57,7 @@ internal fun RangeDetailDialog(onDismiss: () -> Unit) {
         totalMs += rows[i].ms
         i++
     }
-    DialogPanel(width = 560.dp, onDismiss = onDismiss, resetKey = fromMs to toMs) {
+    DialogPanel(width = 560.dp, onDismiss = onDismiss, resetKey = fromMs to toMs, glassLevel = 2) {
         Column(Modifier.fillMaxWidth().padding(20.dp)) {
                 GroupHeader(title)
                 Text(
@@ -77,7 +77,7 @@ internal fun RangeDetailDialog(onDismiss: () -> Unit) {
                     val entry = remember(row.key) { TrackDict.get(row.key) }
                     Surface(
                         onClick = {
-                            RangeDetailState.open.value = false
+                            // 叠一层曲目详情（不关区间明细），关闭时先关最上层
                             TrackDetailState.open.value = row.key
                         },
                         color = Color.Transparent,

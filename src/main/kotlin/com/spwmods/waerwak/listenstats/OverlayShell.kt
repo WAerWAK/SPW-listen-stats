@@ -68,6 +68,8 @@ import androidx.compose.ui.unit.IntSize
 import kotlin.math.roundToInt
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.spwmods.waerwak.listenstats.ui.GlassMaterial
+import com.spwmods.waerwak.listenstats.ui.GlassPanel
 import com.spwmods.waerwak.listenstats.stats.StatsStore
 import com.spwmods.waerwak.listenstats.ui.HostAppearance
 import com.spwmods.waerwak.listenstats.ui.LocalSaltPalette
@@ -489,22 +491,24 @@ internal fun StatsOverlay(onClose: () -> Unit) {
     // 避免某个弹层在某个入口漏掉 → 按 Esc 把整个面板关掉、弹层状态却还残留。
     val closeTopLayer: () -> Boolean = {
         var handled = true
-        if (showThresholdEditor) {
-            showThresholdEditor = false
-        } else if (showRetentionEditor) {
-            showRetentionEditor = false
-        } else if (showFontSizeEditor) {
-            showFontSizeEditor = false
-        } else if (RangeDetailState.open.value) {
-            RangeDetailState.open.value = false
-        } else if (dayDetailDate.isNotEmpty()) {
-            dayDetailDate = ""
+        // 顺序必须与下方渲染顺序（z 序）相反：后渲染的在上层，先关
+        // 渲染顺序：门槛 / 保留 / 字号 → 区间明细 → 当天明细 → 分组详情 → 曲目详情 → 日历
+        if (CalState.open.value) {
+            CalState.open.value = false
         } else if (TrackDetailState.open.value != null) {
             TrackDetailState.open.value = null
         } else if (GroupDetailState.open.value.isNotEmpty()) {
             GroupDetailState.open.value = ""
-        } else if (CalState.open.value) {
-            CalState.open.value = false
+        } else if (dayDetailDate.isNotEmpty()) {
+            dayDetailDate = ""
+        } else if (RangeDetailState.open.value) {
+            RangeDetailState.open.value = false
+        } else if (showFontSizeEditor) {
+            showFontSizeEditor = false
+        } else if (showRetentionEditor) {
+            showRetentionEditor = false
+        } else if (showThresholdEditor) {
+            showThresholdEditor = false
         } else {
             handled = false
         }
@@ -567,9 +571,12 @@ internal fun StatsOverlay(onClose: () -> Unit) {
                 }
             }
     ) {
+    // 液态玻璃的采样源：标在面板内容上，弹层在它之后绘制才能折射到面板。
+    // API 不可用时连这个方法都不调，避免 JVM 去加载引用了玻璃类的 GlassPanel。
+    val sourceMarker = if (GlassMaterial.apiAvailable) GlassPanel.panelSourceMarker() else Modifier
     // 底部留 87dp：避开浮动胶囊迷你播放条（面板内容不被遮挡）
     Column(
-        Modifier.fillMaxSize().padding(
+        Modifier.fillMaxSize().then(sourceMarker).padding(
             start = SaltDesign.padding,
             end = SaltDesign.padding,
             top = SaltDesign.padding,

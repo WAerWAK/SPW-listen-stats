@@ -39,6 +39,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.spwmods.waerwak.listenstats.stats.DayAgg
 import com.spwmods.waerwak.listenstats.stats.HeatmapScale
+import com.spwmods.waerwak.listenstats.ui.ChartGlassHolder
+import com.spwmods.waerwak.listenstats.ui.GlassMaterial
+import com.spwmods.waerwak.listenstats.ui.GlassPanel
 import com.spwmods.waerwak.listenstats.ui.LocalSaltPalette
 import com.spwmods.waerwak.listenstats.ui.SaltDesign
 import java.time.LocalDate
@@ -247,6 +250,8 @@ internal fun ActivityHeatmap(
         Box(
             Modifier.fillMaxWidth().onGloballyPositioned { containerPx = it.size.width.toFloat() }
         ) {
+            // 悬浮卡片的玻璃：独立源标在网格层上（卡片是它的兄弟）
+            val chartGlass = if (GlassMaterial.apiAvailable) GlassPanel.chartGlass(8f) else ChartGlassHolder.EMPTY
             Row {
                 // 星期标签（一 / 三 / 五 / 日），字号随格子缩放
                 Column(
@@ -295,6 +300,7 @@ internal fun ActivityHeatmap(
                         Modifier
                             .width(gridWidth)
                             .height(gridHeight)
+                            .then(chartGlass.source)
                             .onPointerEvent(PointerEventType.Move) { event ->
                                 val change = event.changes.firstOrNull()
                                 if (change != null) {
@@ -442,14 +448,14 @@ internal fun ActivityHeatmap(
                     if (topPx < 0f) topPx = 0f
                     Surface(
                         shape = SaltDesign.shapeMedium,
-                        color = p.dialogSurface,
-                        shadowElevation = 14.dp,
+                        color = if (chartGlass.glass == null) p.dialogSurface else Color.Transparent,
+                        shadowElevation = if (chartGlass.glass == null) 14.dp else 0.dp,
                         border = BorderStroke(1.dp, SolidColor(p.subText.copy(alpha = 0.18f))),
                         modifier = Modifier
                             .offset(x = with(dLocal) { leftPx.toDp() }, y = with(dLocal) { topPx.toDp() })
                             .width(cardW)
                     ) {
-                        Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                        Column(Modifier.then(chartGlass.glass ?: Modifier).padding(horizontal = 14.dp, vertical = 10.dp)) {
                             Text(
                                 hoverKey + "（" + weekdayText(hoverKey) + "）",
                                 fontSize = SaltDesign.fontSizeSub,

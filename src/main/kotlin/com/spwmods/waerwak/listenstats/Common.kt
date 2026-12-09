@@ -51,6 +51,8 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.spwmods.waerwak.listenstats.stats.MissingStore
+import com.spwmods.waerwak.listenstats.ui.GlassMaterial
+import com.spwmods.waerwak.listenstats.ui.GlassPanel
 import com.spwmods.waerwak.listenstats.ui.LocalSaltPalette
 import com.spwmods.waerwak.listenstats.ui.SaltDesign
 import com.spwmods.waerwak.listenstats.ui.rememberCover
@@ -328,10 +330,15 @@ internal fun DialogPanel(
     width: Dp,
     onDismiss: () -> Unit,
     resetKey: Any = Unit,
+    glassLevel: Int = 1,
     content: @Composable () -> Unit
 ) {
     val p = LocalSaltPalette.current
     val density = LocalDensity.current
+    // 液态玻璃：与宿主右键菜单同一材质，拿不到源/API 时保持原不透明底。
+    // 玻璃生效时必须把阴影归零：Compose Desktop 会把 shadowElevation 画进形状内部，
+    // 在玻璃面上表现为「框里又一层实色」（宿主菜单用的是自绘阴影，不是 Material 阴影）。
+    val glass = if (GlassMaterial.apiAvailable) GlassPanel.glassSurface(15f, glassLevel) else null
     var viewportH by remember { mutableStateOf(0) }
     var viewportW by remember { mutableStateOf(0) }
     var contentH by remember { mutableStateOf(0) }
@@ -355,8 +362,8 @@ internal fun DialogPanel(
 
         Surface(
             shape = SaltDesign.shapeLarge,
-            color = p.dialogSurface,
-            shadowElevation = 18.dp,
+            color = if (glass == null) p.dialogSurface else Color.Transparent,
+            shadowElevation = if (glass == null) 18.dp else 0.dp,
             modifier = Modifier.consumePress()
                 .onPointerEvent(PointerEventType.Scroll) { event ->
                     // 与 ScrollArea 一样：回调可能被冻结在首次组合，尺寸必须从 State 实时读
@@ -371,6 +378,7 @@ internal fun DialogPanel(
             Box(
                 Modifier
                     .width(with(density) { targetW.toDp() })
+                    .then(glass ?: Modifier)
                     .graphicsLayer { clip = true }
                     .onSizeChanged { frameH = it.height }
                     .layout { measurable, constraints ->
@@ -387,7 +395,10 @@ internal fun DialogPanel(
                         }
                     }
             ) {
-                Box(Modifier.fillMaxWidth().onSizeChanged { contentH = it.height }) {
+                // 本层内容标成采样源（层级 glassLevel）：上层弹窗的玻璃才能模糊到它
+                val contentMarker = if (glass == null) Modifier
+                    else (GlassPanel.contentSourceMarker(glassLevel) ?: Modifier)
+                Box(Modifier.fillMaxWidth().then(contentMarker).onSizeChanged { contentH = it.height }) {
                     content()
                 }
             }

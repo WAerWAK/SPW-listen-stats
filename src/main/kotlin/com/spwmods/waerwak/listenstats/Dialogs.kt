@@ -173,7 +173,7 @@ internal fun GroupDetailDialog(payload: String, onDismiss: () -> Unit) {
         i++
     }
 
-    DialogPanel(width = 620.dp, onDismiss = onDismiss, resetKey = payload) {
+    DialogPanel(width = 620.dp, onDismiss = onDismiss, resetKey = payload, glassLevel = 4) {
         Column(Modifier.fillMaxWidth().padding(20.dp)) {
                 GroupHeader(if (byAlbum) "专辑" else "艺术家")
                 Text(
@@ -273,7 +273,7 @@ internal fun TrackDetailDialog(trackKey: String, onDismiss: () -> Unit) {
         loading = false
     }
 
-    DialogPanel(width = 580.dp, onDismiss = onDismiss, resetKey = trackKey) {
+    DialogPanel(width = 580.dp, onDismiss = onDismiss, resetKey = trackKey, glassLevel = 5) {
         Column(Modifier.fillMaxWidth().padding(20.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     TrackCover(agg?.id ?: "", 52.dp)
@@ -397,7 +397,7 @@ internal fun DayDetailDialog(date: String, onDismiss: () -> Unit) {
         i++
     }
 
-    DialogPanel(width = 560.dp, onDismiss = onDismiss, resetKey = date) {
+    DialogPanel(width = 560.dp, onDismiss = onDismiss, resetKey = date, glassLevel = 3) {
         Column(Modifier.fillMaxWidth().padding(20.dp)) {
                 GroupHeader(date + "（" + weekdayText(date) + "）")
                 Text(

@@ -10,7 +10,8 @@ group = "com.spwmods.waerwak.listenstats"
 // 1.5.3：适配 SPW 1.20.0（标题栏按 trace 确认、侧栏 Provider 固定数组结构、注入等待放宽）
 // 1.5.3.1：修复窗口只裁掉底部半截时页面无法滚动
 // 1.5.4：配色跟随系统强调色（含活跃度页热力图）；矮窗口滚动与弹层溢出修复
-version = "1.5.4"
+// 1.5.5：弹层 / 悬停浮窗使用与宿主菜单同一套液态玻璃材质
+version = "1.5.5"
 
 val pluginId = "com.spwmods.waerwak.listenstats"
 val pluginVersion = version.toString()

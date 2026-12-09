@@ -5,7 +5,7 @@
 <h1 align="center">听歌统计 · Salt Player for Windows 插件</h1>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/%E6%9C%80%E6%96%B0%E7%89%88%E6%9C%AC-v1.5.4-8B5CF6?labelColor=1F2937" alt="最新版本">
+  <img src="https://img.shields.io/badge/%E6%9C%80%E6%96%B0%E7%89%88%E6%9C%AC-v1.5.5-8B5CF6?labelColor=1F2937" alt="最新版本">
   <img src="https://img.shields.io/badge/SPW-1.20.0-3B82F6?labelColor=1F2937" alt="SPW 版本">
   <img src="https://img.shields.io/badge/%E5%B9%B3%E5%8F%B0-Windows-0EA5E9?labelColor=1F2937" alt="平台">
   <img src="https://img.shields.io/badge/license-Apache--2.0-22C55E?labelColor=1F2937" alt="许可证">
@@ -54,6 +54,8 @@ GitHub 风格年度热力图（可切换近一年 / 具体年份，悬浮显示�
 导出 CSV、备份数据、**恢复数据-覆盖当前**、**恢复数据-合并当前**（重复导入不会重复计数）、清空统计；配置页按「入口 / 数据 / 高级诊断」分组，还有一个「写入诊断报告」按钮。
 
 <img src="docs/screenshots/config.png" width="100%" alt="模组管理页">
+
+> 弹层与悬停小卡片在播放器使用云母 / 亚克力窗口样式时，使用与播放器右键菜单相同的液态玻璃材质（多层弹窗时每层都会模糊它下面那几层）。
 
 ---
 
